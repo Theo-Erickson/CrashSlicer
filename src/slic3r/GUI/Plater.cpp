@@ -322,6 +322,7 @@
 #include "DeviceCore/DevConfigUtil.h"
 #include "DeviceCore/DevDefs.h"
 #include "BBLTopbar.hpp"
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 namespace fs = boost::filesystem;
 using namespace nlohmann;

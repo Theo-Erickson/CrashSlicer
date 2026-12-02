@@ -124,6 +124,7 @@
 #include <cstdlib>
 #include <unordered_set>
 #include "slic3r/GUI/GUI_Utils.hpp"
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 namespace Slic3r {
 

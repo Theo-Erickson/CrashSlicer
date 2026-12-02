@@ -170,6 +170,7 @@
 #include <wx/display.h>
 #include <wx/window.h>
 #include <wx/wupdlock.h>
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 
 using json = nlohmann::json;

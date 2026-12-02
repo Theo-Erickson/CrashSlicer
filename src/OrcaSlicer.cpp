@@ -155,6 +155,7 @@
 #include "slic3r/GUI/Jobs/SendJob.hpp"
 #include <boost/nowide/convert.hpp>
 #include <stdio.h>
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 namespace fs = boost::filesystem;
 using json = nlohmann::json;

@@ -32,6 +32,7 @@
 #include <miniz.h>
 #include <nlohmann/json.hpp>
 #include <slic3r/GUI/MsgDialog.hpp>
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 class wxWindow;
 
