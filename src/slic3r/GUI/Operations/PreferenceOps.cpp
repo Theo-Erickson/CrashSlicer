@@ -306,6 +306,28 @@ std::vector<Preference> build_table()
              {{"all", L("All")}, {"color change", L("Color")}, {"disabled", L("None")}},
              {L("Auto calculate flushing volumes when selected values changed")});
     t.checkbox("auto_arrange", L("Auto arrange plate after cloning"));
+    t.checkbox("arrange_snap_animation", L("Animate objects into place when arranging"),
+               {L("If enabled, objects glide to their new positions after auto-arrange instead of snapping instantly.")});
+    t.choice("arrange_anim_easing", L("Arrange motion: interpolation"),
+             {{"linear", L("Linear")}, {"ease_in", L("Ease in")}, {"ease_out", L("Ease out")}, {"ease_in_out", L("Ease in-out")},
+              {"overshoot", L("Overshoot")}, {"bounce", L("Bounce")}},
+             {L("How objects accelerate as they glide into place.")});
+    t.choice("arrange_anim_path", L("Arrange motion: path"),
+             {{"straight", L("Straight line")}, {"arc", L("Arc")}, {"sine", L("Sine weave")}, {"lightning", L("Lightning bolt")},
+              {"drop", L("Drop from above")}},
+             {L("The shape of the route each object travels to its spot.")});
+    t.choice("arrange_anim_sequence", L("Arrange motion: sequence"),
+             {{"all", L("All at once")}, {"stagger", L("Staggered")}, {"one", L("One at a time")}},
+             {L("Whether objects move together, offset in time, or one after another.")});
+    t.number("arrange_anim_duration_ms", L("Arrange motion: duration"), 120, 1200,
+             {L("How long each object takes to reach its spot.")}).unit = L("ms");
+    t.number("arrange_anim_overshoot", L("Arrange motion: overshoot"), 0.0, 4.0,
+             {L("How far past the target the Overshoot interpolation reaches before settling (ignored by the other interpolations).")})
+        .decimals = 2;
+    t.number("arrange_anim_amplitude", L("Arrange motion: path amount"), 0, 80,
+             {L("Size of the arc, wave or zig-zag, or the drop height, in mm (ignored by the straight path).")}).unit = L("mm");
+    t.number("arrange_anim_stagger_ms", L("Arrange motion: stagger"), 0, 300,
+             {L("Delay between objects when Sequence is Staggered.")}).unit = L("ms");
     // The checkbox and the delay's field share a row.
     t.checkbox("auto_slice_after_change", L("Auto slice after changes"),
                {L("If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change.")})
