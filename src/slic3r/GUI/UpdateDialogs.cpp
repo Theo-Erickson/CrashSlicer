@@ -33,6 +33,7 @@
 #include "ConfigWizard.hpp"
 #include "wxExtensions.hpp"
 #include "MainFrame.hpp"
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 namespace Slic3r {
 namespace GUI {

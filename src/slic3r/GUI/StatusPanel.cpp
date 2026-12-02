@@ -120,6 +120,7 @@
 #include "Monitor.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
 #include <wx/dcgraph.h>
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 
 namespace Slic3r { namespace GUI {

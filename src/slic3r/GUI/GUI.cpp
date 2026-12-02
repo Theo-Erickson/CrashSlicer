@@ -55,6 +55,7 @@
 
 #include "libslic3r/Print.hpp"
 #include "libslic3r/Utils.hpp"
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 namespace fs = boost::filesystem;
 

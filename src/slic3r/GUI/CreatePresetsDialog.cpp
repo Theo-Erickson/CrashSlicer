@@ -77,6 +77,7 @@
 #include "Widgets/HyperLink.hpp" // ORCA
 #include "slic3r/Utils/NetworkAgent.hpp"
 #include "Plater.hpp"
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 #define NAME_OPTION_COMBOBOX_SIZE wxSize(FromDIP(200), FromDIP(24))
 #define FILAMENT_PRESET_COMBOBOX_SIZE wxSize(FromDIP(300), FromDIP(24))

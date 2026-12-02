@@ -76,6 +76,7 @@
 #include "slic3r/GUI/GUI.hpp"
 #include <cstdlib>
 #include <iomanip>
+#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 class wxWindow;
 
