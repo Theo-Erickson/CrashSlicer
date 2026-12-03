@@ -139,6 +139,12 @@ set(SLIC3R_GUI_SOURCES
     GUI/CodeEditorWindow.hpp
     GUI/SpeedDialDialog.cpp
     GUI/SpeedDialDialog.hpp
+    GUI/Splash/AnimatedSplash.cpp
+    GUI/Splash/AnimatedSplash.hpp
+    GUI/Splash/SplashCompose.cpp
+    GUI/Splash/SplashCompose.hpp
+    GUI/Splash/SplashFrame.cpp
+    GUI/Splash/SplashFrame.hpp
     GUI/Splash/SplashGif.cpp
     GUI/Splash/SplashGif.hpp
     GUI/Splash/SplashSources.cpp
@@ -1023,6 +1029,8 @@ if (WIN32)
             GUI/dark_mode.hpp
             GUI/dark_mode.cpp
             GUI/Mcp/ScreenCapture_win.cpp
+            GUI/Splash/NativeSplash.cpp
+            GUI/Splash/NativeSplash.hpp
         )
 endif ()
 
