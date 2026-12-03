@@ -10,6 +10,7 @@
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
+#include "slic3r/GUI/Notebook.hpp"
 #include "slic3r/GUI/Mcp/McpEndpoint.hpp"
 #include "slic3r/GUI/Mcp/McpOptions.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -155,6 +156,10 @@ std::vector<Preference> build_table()
                {L("If this is enabled, when starting OrcaSlicer and another instance of the same OrcaSlicer is already running, that "
                   "instance will be reactivated instead.")});
 #endif
+    t.choice("tab_icon_animation", L("Animate tab icons"),
+             {{"always", L("Selected and hovered tabs")}, {"active_only", L("Selected tab only")},
+              {"hover_only", L("Hovered tab only")}, {"never", L("Never")}},
+             {L("When the icons of the tabs along the top of the window play their animation.")});
 #ifdef __linux__
     t.checkbox("window_buttons_on_left", L("Use window buttons on left side")).note = L("(Requires restart)");
     table.back().restart_needed = true;
@@ -976,6 +981,9 @@ void apply_preference(const std::string& key)
     } else if (key == "print_status_theme") {
         if (app.mainframe)
             app.mainframe->reload_print_status_theme();
+    } else if (key == "tab_icon_animation") {
+        if (app.mainframe != nullptr && app.mainframe->m_tabpanel != nullptr)
+            app.mainframe->m_tabpanel->GetBtnsListCtrl()->RefreshAnimMode();
     } else if (key == "dark_color_mode") {
         app.Update_dark_mode_flag();
 #ifdef _MSW_DARK_MODE
