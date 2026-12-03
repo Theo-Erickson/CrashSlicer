@@ -147,6 +147,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/Splash/SplashFrame.hpp
     GUI/Splash/SplashGif.cpp
     GUI/Splash/SplashGif.hpp
+    GUI/Splash/SplashPreviewPanel.cpp
+    GUI/Splash/SplashPreviewPanel.hpp
     GUI/Splash/SplashSources.cpp
     GUI/Splash/SplashSources.hpp
     GUI/ColorPickerDialog.cpp

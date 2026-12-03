@@ -31,6 +31,7 @@
 namespace Slic3r { namespace GUI {
 
 namespace Ops { struct Preference; }
+class SplashPreviewPanel;
 
 #define DESIGN_GRAY900_COLOR wxColour("#363636") // Label color
 #define DESIGN_GRAY600_COLOR wxColour("#ACACAC") // Dimmed text color
@@ -93,6 +94,10 @@ public:
     ::CheckBox * m_sync_user_preset_checkbox = {nullptr};
     ::CheckBox * m_bambu_cloud_checkbox      = {nullptr};
     ::Label *    m_mcp_intro                 = {nullptr};
+    // The "splash_theme" row: its dropdown, the value of each entry, and the preview under it.
+    ::ComboBox *             m_splash_combo   = {nullptr};
+    std::vector<std::string> m_splash_values;
+    SplashPreviewPanel *     m_splash_preview = {nullptr};
     ::Label *    m_mcp_status_dot            = {nullptr};
     ::Label *    m_mcp_status                = {nullptr};
     ::Label *    m_mcp_address               = {nullptr};
@@ -139,6 +144,8 @@ public:
     wxBoxSizer *create_item_bambu_cloud(wxString title, wxString tooltip);
     wxBoxSizer *create_item_mcp_server(wxString title, wxString tooltip);
     wxBoxSizer *create_item_mcp_port(wxString title, wxString tooltip);
+    wxBoxSizer *create_item_splash_theme(wxString title, wxString tooltip);
+    void        refresh_splash_themes();
     wxBoxSizer *create_item_mcp_address(wxString title, wxString tooltip);
     wxBoxSizer *create_item_mcp_transport(wxString title, wxString tooltip);
     wxBoxSizer *create_item_mcp_connect(wxString title, wxString tooltip);

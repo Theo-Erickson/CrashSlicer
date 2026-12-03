@@ -14,6 +14,10 @@
 #include "libslic3r/Color.hpp"
 #include "libslic3r/Format/DRC.hpp"
 #include "Operations/PreferenceOps.hpp"
+#include "Splash/SplashPreviewPanel.hpp"
+#include "Splash/SplashSources.hpp"
+#include "GUI.hpp"
+#include <wx/utils.h>
 #include <wx/dataobj.h>
 #include <wx/gdicmn.h>
 #include <wx/brush.h>
@@ -1259,6 +1263,77 @@ wxBoxSizer* PreferencesDialog::create_item_button(wxString title, wxString title
     return m_sizer;
 }
 
+// The splash theme dropdown. Its entries are the classic splash, then the GIFs in the splash folder: Orca's under the
+// table's names, in the table's order, then any other under its file name. The folder is read again whenever the dialog
+// is activated, so a GIF added to or removed from it while the dialog is open shows up once the user comes back.
+wxBoxSizer* PreferencesDialog::create_item_splash_theme(wxString title, wxString tooltip)
+{
+    auto [sizer, combobox] = create_item_combobox_base(title, tooltip, "splash_theme", {}, 0);
+    m_splash_combo         = combobox;
+    m_splash_values.clear();
+    refresh_splash_themes();
+
+    m_splash_combo->GetDropDown().Bind(wxEVT_COMBOBOX, [this](wxCommandEvent& e) {
+        const int sel = e.GetSelection();
+        if (sel >= 0 && size_t(sel) < m_splash_values.size()) {
+            app_config->set("splash_theme", m_splash_values[sel]);
+            if (m_splash_preview != nullptr)
+                m_splash_preview->set_key(m_splash_values[sel]);
+        }
+        e.Skip();
+    });
+    Bind(wxEVT_ACTIVATE, [this](wxActivateEvent& e) {
+        if (e.GetActive())
+            refresh_splash_themes();
+        e.Skip();
+    });
+    return sizer;
+}
+
+void PreferencesDialog::refresh_splash_themes()
+{
+    if (m_splash_combo == nullptr)
+        return;
+
+    // Opening the splash settings is when Orca's GIFs may be wanted, so they are copied to the splash folder now.
+    seed_splash_dir(*app_config);
+
+    const Ops::Preference&         p     = preference("splash_theme");
+    const std::vector<std::string> names = splash_names();
+    auto in_folder = [&names](const std::string& name) { return std::find(names.begin(), names.end(), name) != names.end(); };
+
+    std::vector<std::string> values;
+    std::vector<wxString>    labels;
+    for (const auto& [value, choice] : p.choices) {
+        if (value == splash_classic_key() || in_folder(value)) {
+            values.push_back(value);
+            labels.push_back(translated(choice));
+        }
+    }
+    // Any other GIF in the folder, under its file name.
+    for (const std::string& name : names) {
+        if (std::find(values.begin(), values.end(), name) == values.end()) {
+            values.push_back(name);
+            labels.push_back(from_u8(name));
+        }
+    }
+
+    if (values == m_splash_values)
+        return;
+    m_splash_values = values;
+    m_splash_combo->Clear();
+    for (const wxString& label : labels)
+        m_splash_combo->Append(label);
+
+    // The saved value stays as it is even when its GIF was removed: startup then shows the classic splash, the first
+    // entry, and so does the dropdown.
+    const std::string current = app_config->get("splash_theme");
+    const auto        it      = std::find(m_splash_values.begin(), m_splash_values.end(), current);
+    m_splash_combo->SetSelection(it == m_splash_values.end() ? 0 : int(it - m_splash_values.begin()));
+    if (m_splash_preview != nullptr)
+        m_splash_preview->set_key(current);
+}
+
 wxBoxSizer* PreferencesDialog::create_item_downloads(wxString title, wxString tooltip)
 {
     wxString download_path = wxString::FromUTF8(app_config->get("download_path"));
@@ -2264,6 +2339,8 @@ wxBoxSizer* PreferencesDialog::create_own_row(wxFlexGridSizer* g_sizer, const Op
         return create_item_mcp_port(label, tooltip);
     if (p.key == "backup_switch")
         return create_item_backup(label, tooltip);
+    if (p.key == "splash_theme")
+        return create_item_splash_theme(label, tooltip);
     if (p.key == "max_recent_count")
         return create_item_input(label, "", tooltip, p.key, [key = p.key](wxString) { Ops::apply_preference(key); });
     if (p.key == "download_path")
@@ -2292,6 +2369,26 @@ void PreferencesDialog::add_rows_after(wxFlexGridSizer* g_sizer, const Ops::Pref
         auto item_customize_toolbar = create_item_button(_L("Toolbar"), _L("Customize"), "",
             _L("Choose which toolbar icons are shown and in what order."), [this]() { show_toolbar_customize_dialog(this); });
         g_sizer->Add(item_customize_toolbar);
+    } else if (p.key == "splash_theme") {
+        // A button that opens the splash folder, then an animated preview of the chosen theme.
+        g_sizer->Add(create_item_button(_L("Splash GIFs"), _L("Open folder"), "",
+            _L("The GIFs the splash screen can play, Orca's own included. Add, delete or edit GIFs in this folder and the "
+               "theme list follows."),
+            [this] {
+                seed_splash_dir(*app_config); // also creates the folder
+                const std::string dir = splash_dir();
+#if defined(_WIN32) || defined(__APPLE__)
+                wxLaunchDefaultApplication(from_u8(dir)); // opens the folder itself, not its parent with it selected
+#else
+                desktop_open_any_folder(dir);
+#endif
+            }));
+
+        m_splash_preview = new SplashPreviewPanel(m_parent, app_config->get("splash_theme"));
+        auto* preview_row = new wxBoxSizer(wxHORIZONTAL);
+        preview_row->AddSpacer(FromDIP(DESIGN_LEFT_MARGIN));
+        preview_row->Add(m_splash_preview, 0, wxTOP | wxBOTTOM, FromDIP(6));
+        g_sizer->Add(preview_row);
     } else if (p.key == "enable_cad_feature") {
         // The checkbox is the saved preference; --cad turns the feature on for this run without changing it.
         if (wxGetApp().cad_feature_set_for_run())
