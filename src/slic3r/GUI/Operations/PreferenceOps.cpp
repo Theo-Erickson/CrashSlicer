@@ -170,6 +170,28 @@ std::vector<Preference> build_table()
     table.back().restart_needed = true;
 #endif
 
+    //// GENERAL > Print status
+    // The icon after the Print plate button (PrintStatus/PrintStatusIcon.hpp), off by default.
+    t.section(kGeneral, L("Print status"));
+    t.checkbox("show_print_status", L("Show print status icon"),
+               {L("Show an animated icon after the Print plate button with what the printer selected in the Device tab and "
+                  "the current plate are doing. Click it to open the Device tab.")});
+    // Orca's themes, the default first (see resources/images/print_status). The dialog also lists the user's themes,
+    // the folders in print_status_themes in the user's data folder. The theme names are names, shown as they are.
+    Preference& print_status_theme = t.choice("print_status_theme", L("Icon theme"),
+                                              {{"orca", "Orca"},
+                                               {"circuit", "Circuit"},
+                                               {"deep_sea", "Deep Sea"},
+                                               {"fantasy", "Fantasy"},
+                                               {"graffiti", "Graffiti"},
+                                               {"minimal_mono", "Minimal Mono"},
+                                               {"retro_pixel", "Retro Pixel"},
+                                               {"static", "Static"},
+                                               {"synthwave", "Synthwave"}},
+                                              {L("The icons the print status icon shows: one of Orca's themes or one of "
+                                                 "yours, from the print status themes folder.")});
+    print_status_theme.own_row = true; // the dialog lists the user's themes too
+
     //// GENERAL > Features
     t.section(kGeneral, L("Features"));
     t.checkbox("enable_multi_machine", L("Multi device management"),
@@ -900,6 +922,12 @@ void apply_preference(const std::string& key)
         for (wxWindow* window : wxTopLevelWindows)
             if (auto* dialog = dynamic_cast<PreferencesDialog*>(window))
                 dialog->show_download_path();
+    } else if (key == "show_print_status") {
+        if (app.mainframe)
+            app.mainframe->show_print_status(config.get_bool(key));
+    } else if (key == "print_status_theme") {
+        if (app.mainframe)
+            app.mainframe->reload_print_status_theme();
     } else if (key == "dark_color_mode") {
         app.Update_dark_mode_flag();
 #ifdef _MSW_DARK_MODE

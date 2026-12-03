@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "slic3r/GUI/Operations/PreferenceOps.hpp"
 #include "slic3r/GUI/PrintStatus/PrintStatusState.hpp"
 #include "slic3r/GUI/PrintStatus/PrintStatusThemes.hpp"
 
@@ -189,4 +190,29 @@ TEST_CASE("A theme without an icon for a state shows the default theme's", "[Pri
     // A theme that is gone shows the default's, and a state no theme has shows nothing.
     CHECK(print_status_icon_path(themes, "gone", PrintStatus::Idle) == bundled.path() / def / "status_idle.gif");
     CHECK(print_status_icon_path(themes, "partial", PrintStatus::Failed).empty());
+}
+
+TEST_CASE("Preferences offers every theme Orca ships, and the default theme has every icon", "[PrintStatus]")
+{
+    // The resources folder of the repository, next to the profiles.
+    const fs::path bundled = fs::path(PROFILES_DIR).parent_path() / "images" / "print_status";
+    std::vector<std::string> shipped = ids_of(list_print_status_themes(bundled, {}));
+
+    const Slic3r::GUI::Ops::Preference* preference = Slic3r::GUI::Ops::find_preference(Slic3r::GUI::Ops::preferences(), "print_status_theme");
+    REQUIRE(preference != nullptr);
+    std::vector<std::string> offered;
+    for (const auto& [id, name] : preference->choices)
+        offered.push_back(id);
+    // Nothing stored shows the default theme.
+    CHECK(preference->fallback == default_print_status_theme());
+
+    std::sort(shipped.begin(), shipped.end());
+    std::sort(offered.begin(), offered.end());
+    CHECK(offered == shipped);
+
+    // The other themes may leave states out, as those fall back to the default theme's icons.
+    for (PrintStatus status : all_print_statuses()) {
+        INFO(print_status_id(status));
+        CHECK(fs::is_regular_file(bundled / default_print_status_theme() / (std::string("status_") + print_status_id(status) + ".gif")));
+    }
 }

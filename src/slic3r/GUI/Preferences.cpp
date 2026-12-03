@@ -14,6 +14,8 @@
 #include "libslic3r/Color.hpp"
 #include "libslic3r/Format/DRC.hpp"
 #include "Operations/PreferenceOps.hpp"
+#include "PrintStatus/PrintStatusThemes.hpp"
+#include "GUI.hpp"
 #include <wx/dataobj.h>
 #include <wx/gdicmn.h>
 #include <wx/brush.h>
@@ -45,9 +47,11 @@
 #include "slic3r/GUI/Widgets/SpinInput.hpp"
 #include "slic3r/GUI/Widgets/CheckBox.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
+#include <boost/filesystem/operations.hpp>
 #include <boost/lexical_cast.hpp>
 #include "slic3r/GUI/Event.hpp"
 #include <boost/log/trivial.hpp>
+#include <boost/system/error_code.hpp>
 #include "libslic3r/Preset.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Mcp/McpOptions.hpp"
@@ -2235,6 +2239,17 @@ wxBoxSizer* PreferencesDialog::create_own_row(wxFlexGridSizer* g_sizer, const Op
     const wxString label = translated(p.label), tooltip = tooltip_of(p);
     if (p.key == "language")
         return create_item_language_combobox(label, tooltip);
+    if (p.key == "print_status_theme") {
+        // Orca's themes and the user's, as the icon's right-click menu lists them. The dialog is built each time it
+        // opens, so a theme folder added meanwhile is listed. A stored theme that is gone shows the default, first.
+        std::vector<wxString>    names;
+        std::vector<std::string> ids;
+        for (const PrintStatusTheme& theme : list_print_status_themes(bundled_print_status_themes_dir(), user_print_status_themes_dir())) {
+            names.push_back(from_u8(theme.name));
+            ids.push_back(theme.id);
+        }
+        return create_item_combobox(label, tooltip, p.key, names, ids, [key = p.key](std::string) { Ops::apply_preference(key); });
+    }
     if (p.key == "use_inches") {
         std::vector<wxString> units = {_L("Metric") + " (mm, g)", _L("Imperial") + " (in, oz)"};
         std::vector<std::string> values;
@@ -2292,6 +2307,21 @@ void PreferencesDialog::add_rows_after(wxFlexGridSizer* g_sizer, const Ops::Pref
         auto item_customize_toolbar = create_item_button(_L("Toolbar"), _L("Customize"), "",
             _L("Choose which toolbar icons are shown and in what order."), [this]() { show_toolbar_customize_dialog(this); });
         g_sizer->Add(item_customize_toolbar);
+    } else if (p.key == "print_status_theme") {
+        g_sizer->Add(create_item_button(_L("Your themes"), _L("Open folder"), "",
+            _L("The folder for your own print status themes: one folder per theme, holding a GIF for each state named "
+               "status_<state>.gif and optionally a theme.json with the theme's name. A folder named like one of Orca's "
+               "themes replaces the icons it holds. States a theme leaves out show the Orca theme's icons."),
+            [] {
+                const boost::filesystem::path dir = user_print_status_themes_dir();
+                boost::system::error_code     ec;
+                boost::filesystem::create_directories(dir, ec);
+#if defined(_WIN32) || defined(__APPLE__)
+                wxLaunchDefaultApplication(from_u8(dir.string())); // opens the folder itself, not its parent with it selected
+#else
+                desktop_open_any_folder(dir.string());
+#endif
+            }));
     } else if (p.key == "enable_cad_feature") {
         // The checkbox is the saved preference; --cad turns the feature on for this run without changing it.
         if (wxGetApp().cad_feature_set_for_run())
