@@ -89,6 +89,8 @@
 #include "ParamsDialog.hpp"
 #include "PrintHostDialogs.hpp"
 #include "RecordingIndicator.hpp"
+#include "PrintStatus/PrintStatusIcon.hpp"
+#include "PrintStatus/PrintStatusMonitor.hpp"
 #include "ActionReplayDialog.hpp"
 #include "AgentActivityPanel.hpp"
 #include "RunScriptPanel.hpp"
@@ -1381,6 +1383,9 @@ void MainFrame::shutdown()
     } else
         wxGetApp().stop_automation();
     m_idle.stop();
+    // The monitor reads the plater, which goes before the frame does.
+    if (m_print_status_monitor)
+        m_print_status_monitor->stop();
     if (ProjectPanel* project = ProjectPanel::if_built())
         project->shutdown();
     m_plugin_pages->shutdown();
@@ -1495,6 +1500,27 @@ void MainFrame::show_recording_indicator(bool show)
         m_recording->GetParent()->Layout();
         fit_tab_labels(); // ORCA on the REC pill showing or going
     }
+}
+
+void MainFrame::show_print_status(bool show)
+{
+    if (!m_print_status_icon)
+        return;
+    // The monitor polls the printer only while there is an icon to update.
+    if (show)
+        m_print_status_monitor->start();
+    else
+        m_print_status_monitor->stop();
+    if (m_print_status_icon->Show(show)) {
+        m_print_status_icon->GetParent()->Layout();
+        fit_tab_labels(); // the icon takes room from the tab labels
+    }
+}
+
+void MainFrame::reload_print_status_theme()
+{
+    if (m_print_status_icon)
+        m_print_status_icon->reload_theme();
 }
 
 void MainFrame::update_title_colour_after_set_title()
@@ -2428,6 +2454,16 @@ wxBoxSizer* MainFrame::create_side_tools()
     sizer->Add(slice_panel);
     sizer->Add(FromDIP(15), 0, 0, 0, 0);
     sizer->Add(print_panel);
+
+    // Orca: the print status icon after the Print plate button, while the "show_print_status" preference is on. It
+    // carries its own gap on the left, so the tab bar is as before while it is hidden.
+    m_print_status_icon = new PrintStatusIcon(this);
+    m_print_status_icon->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#3B4446"))); // the tab bar's colour
+    m_print_status_icon->on_click([this]() { jump_to_monitor(); });
+    m_print_status_icon->on_open_settings([]() { wxGetApp().open_preferences(PreferencesTab::General, "show_print_status"); });
+    m_print_status_monitor = std::make_unique<PrintStatusMonitor>(m_print_status_icon);
+    sizer->Add(m_print_status_icon, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(15));
+    show_print_status(wxGetApp().app_config->get_bool("show_print_status")); // off unless the user turned it on
     sizer->Add(FromDIP(19), 0, 0, 0, 0);
 
     sizer->Layout();
@@ -2795,6 +2831,8 @@ void MainFrame::update_side_button_style()
     auto bg = StateColor::darkModeColorFor(wxColour("#3B4446"));
     m_slice_btn->GetParent()->SetBackgroundColour(bg);
     m_print_btn->GetParent()->SetBackgroundColour(bg);
+    if (m_print_status_icon) // made after the first call
+        m_print_status_icon->SetBackgroundColour(bg);
 }
 
 void MainFrame::update_slice_print_status(SlicePrintEventType event, bool can_slice, bool can_print)
@@ -2862,6 +2900,7 @@ void MainFrame::on_dpi_changed(const wxRect& suggested_rect)
     m_print_btn->Rescale();
     m_slice_option_btn->Rescale();
     m_print_option_btn->Rescale();
+    m_print_status_icon->msw_rescale();
 
     // update Plater
     wxGetApp().plater()->msw_rescale();

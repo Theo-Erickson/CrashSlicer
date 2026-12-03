@@ -105,6 +105,8 @@ class MainFrame;
 class WebViewPanel;
 class ParamsDialog;
 class RecordingIndicator;
+class PrintStatusIcon;
+class PrintStatusMonitor;
 enum class Shortcut : uint8_t;
 struct KeyChord;
 #ifdef __WXGTK__
@@ -411,6 +413,9 @@ public:
     void        show_option(bool show);
     // The tab bar's REC pill, shown while a recording runs.
     void        show_recording_indicator(bool show);
+    // The print status icon after the Print plate button (the "show_print_status" preference), and its theme.
+    void        show_print_status(bool show);
+    void        reload_print_status_theme();
     void        init_tabpanel();
     void        create_preset_tabs();
     //BBS: GUI refactor
@@ -598,6 +603,9 @@ public:
     SideButton* m_print_btn{ nullptr };
     SideButton* m_print_option_btn{ nullptr };
     RecordingIndicator* m_recording{ nullptr };
+    PrintStatusIcon*    m_print_status_icon{ nullptr };
+    // Runs only while the icon shows.
+    std::unique_ptr<PrintStatusMonitor> m_print_status_monitor;
 
     SidePopup*  m_slice_option_pop_up{ nullptr };
 
