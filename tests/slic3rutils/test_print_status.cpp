@@ -2,6 +2,12 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "slic3r/GUI/PrintStatus/PrintStatusState.hpp"
+#include "slic3r/GUI/PrintStatus/PrintStatusThemes.hpp"
+
+#include "test_utils.hpp"
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/nowide/fstream.hpp>
 
 #include <algorithm>
 #include <string>
@@ -9,6 +15,7 @@
 #include <vector>
 
 using namespace Slic3r::GUI;
+namespace fs = boost::filesystem;
 
 // ---------------------------------------------------------------------------
 // The printer's state
@@ -89,4 +96,97 @@ TEST_CASE("Every state has its own icon id", "[PrintStatus]")
         ids.emplace_back(print_status_id(status));
     std::sort(ids.begin(), ids.end());
     CHECK(std::adjacent_find(ids.begin(), ids.end()) == ids.end());
+}
+
+// ---------------------------------------------------------------------------
+// Themes
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Writes a theme folder `root`/`id` with a GIF for each of `states` (the bytes do not matter here) and, when `name` is
+// not empty, a theme.json naming it.
+void write_theme(const fs::path& root, const std::string& id, const std::vector<PrintStatus>& states, const std::string& name = {})
+{
+    const fs::path dir = root / id;
+    fs::create_directories(dir);
+    for (PrintStatus status : states)
+        boost::nowide::ofstream((dir / (std::string("status_") + print_status_id(status) + ".gif")).string()) << "GIF89a";
+    if (!name.empty())
+        boost::nowide::ofstream((dir / "theme.json").string()) << R"({"name": ")" << name << R"(", "description": "d"})";
+}
+
+std::vector<std::string> ids_of(const std::vector<PrintStatusTheme>& themes)
+{
+    std::vector<std::string> ids;
+    for (const PrintStatusTheme& t : themes)
+        ids.push_back(t.id);
+    return ids;
+}
+
+} // namespace
+
+TEST_CASE("Themes list the default first, then the others by name", "[PrintStatus]")
+{
+    ScopedTemporaryDir bundled, user;
+    const std::string& def = default_print_status_theme();
+    write_theme(bundled.path(), "zebra", {PrintStatus::Idle}, "Aardvark");
+    write_theme(bundled.path(), def, {PrintStatus::Idle});
+    write_theme(user.path(), "mine", {PrintStatus::Idle}, "Mine");
+
+    const auto themes = list_print_status_themes(bundled.path(), user.path());
+    CHECK(ids_of(themes) == std::vector<std::string>{def, "zebra", "mine"});
+    CHECK(themes[1].name == "Aardvark");
+    CHECK(themes[1].bundled);
+    CHECK_FALSE(themes[2].bundled);
+}
+
+TEST_CASE("A folder without a status GIF is not a theme", "[PrintStatus]")
+{
+    ScopedTemporaryDir bundled;
+    write_theme(bundled.path(), "empty", {}, "Empty");
+    CHECK(list_print_status_themes(bundled.path(), bundled.path() / "missing").empty());
+}
+
+TEST_CASE("A user theme replaces Orca's theme of the same id", "[PrintStatus]")
+{
+    ScopedTemporaryDir bundled, user;
+    write_theme(bundled.path(), "circuit", {PrintStatus::Idle}, "Circuit");
+    write_theme(user.path(), "circuit", {PrintStatus::Idle}, "My circuit");
+
+    const auto themes = list_print_status_themes(bundled.path(), user.path());
+    REQUIRE(themes.size() == 1);
+    CHECK(themes[0].name == "My circuit");
+    CHECK(themes[0].dir == user.path() / "circuit");
+}
+
+TEST_CASE("A user theme that replaces one of Orca's shows Orca's icons for the states it leaves out", "[PrintStatus]")
+{
+    ScopedTemporaryDir bundled, user;
+    const std::string& def = default_print_status_theme();
+    write_theme(bundled.path(), def, {PrintStatus::Idle, PrintStatus::Sliced});
+    write_theme(user.path(), def, {PrintStatus::Sliced}, "My Orca");
+    const auto themes = list_print_status_themes(bundled.path(), user.path());
+
+    CHECK(print_status_icon_path(themes, def, PrintStatus::Sliced) == user.path() / def / "status_sliced.gif");
+    CHECK(print_status_icon_path(themes, def, PrintStatus::Idle) == bundled.path() / def / "status_idle.gif");
+    // Another theme falls back to the replaced default the same way.
+    write_theme(user.path(), "mine", {PrintStatus::Printing});
+    CHECK(print_status_icon_path(list_print_status_themes(bundled.path(), user.path()), "mine", PrintStatus::Idle) ==
+          bundled.path() / def / "status_idle.gif");
+}
+
+TEST_CASE("A theme without an icon for a state shows the default theme's", "[PrintStatus]")
+{
+    ScopedTemporaryDir bundled;
+    const std::string& def = default_print_status_theme();
+    write_theme(bundled.path(), def, {PrintStatus::Idle, PrintStatus::Printing});
+    write_theme(bundled.path(), "partial", {PrintStatus::Idle});
+    const auto themes = list_print_status_themes(bundled.path(), {});
+
+    CHECK(print_status_icon_path(themes, "partial", PrintStatus::Idle) == bundled.path() / "partial" / "status_idle.gif");
+    CHECK(print_status_icon_path(themes, "partial", PrintStatus::Printing) == bundled.path() / def / "status_running.gif");
+    // A theme that is gone shows the default's, and a state no theme has shows nothing.
+    CHECK(print_status_icon_path(themes, "gone", PrintStatus::Idle) == bundled.path() / def / "status_idle.gif");
+    CHECK(print_status_icon_path(themes, "partial", PrintStatus::Failed).empty());
 }
