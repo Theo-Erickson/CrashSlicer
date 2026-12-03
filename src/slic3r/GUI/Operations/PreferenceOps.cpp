@@ -181,11 +181,13 @@ std::vector<Preference> build_table()
                                         {{splash_classic_key(), L("Classic (static)")},
                                          {"circuit", "Circuit"},
                                          {"makerspace", "Makerspace"},
+                                         {"crashspace", "CRASH Space"}, // CrashSlicer only
                                          {"synthwave", "Synthwave"},
                                          {"cyberpunk", "Cyberpunk"},
                                          {"deepsea", "Deep Sea"},
                                          {"retro", "Retro"},
-                                         {"fantasy", "Fantasy"}},
+                                         {"fantasy", "Fantasy"},
+                                         {"techsalotl", "Techs-alotl"}}, // CrashSlicer only
                                         {L("The classic static splash screen, or a GIF from the splash folder, which holds Orca's animated themes and any GIF you add."),
                                          L("Takes effect at the next start.")});
     splash_theme.own_row        = true; // the dialog shows a live preview under it

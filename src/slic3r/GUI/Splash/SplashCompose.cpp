@@ -8,6 +8,11 @@
 #include <algorithm>
 
 #include "libslic3r/libslic3r.h"
+// CrashSlicer: builds with the branding rename the app in this header (it overrides SLIC3R_APP_FULL_NAME), so the splash
+// shows the name the build carries. It must come after the other includes.
+#if __has_include("libslic3r/CrashSlicerName.hpp")
+#include "libslic3r/CrashSlicerName.hpp"
+#endif
 
 namespace Slic3r {
 namespace GUI {
