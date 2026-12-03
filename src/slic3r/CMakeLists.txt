@@ -139,6 +139,10 @@ set(SLIC3R_GUI_SOURCES
     GUI/CodeEditorWindow.hpp
     GUI/SpeedDialDialog.cpp
     GUI/SpeedDialDialog.hpp
+    GUI/Splash/SplashGif.cpp
+    GUI/Splash/SplashGif.hpp
+    GUI/Splash/SplashSources.cpp
+    GUI/Splash/SplashSources.hpp
     GUI/ColorPickerDialog.cpp
     GUI/ColorPickerDialog.hpp
     GUI/ActionRegistry.cpp
