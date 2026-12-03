@@ -5559,7 +5559,8 @@ void GLCanvas3D::start_arrange_animation(const std::map<std::pair<int, int>, Vec
     m_arrange_anim_active   = true;
     m_arrange_anim_start_ms = timestamp_now();
     if (!m_arrange_anim_timer.IsRunning())
-        m_arrange_anim_timer.Start(16); // ~60 fps
+        // 10 ms, not 16: Windows timers tick every 15.6 ms, so 16 ms lands on every other tick (~32 fps).
+        m_arrange_anim_timer.Start(10);
     set_as_dirty();
     request_extra_frame();
 }
