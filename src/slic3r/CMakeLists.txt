@@ -139,6 +139,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/CodeEditorWindow.hpp
     GUI/SpeedDialDialog.cpp
     GUI/SpeedDialDialog.hpp
+    GUI/PrintStatus/PrintStatusIcon.cpp
+    GUI/PrintStatus/PrintStatusIcon.hpp
     GUI/PrintStatus/PrintStatusState.cpp
     GUI/PrintStatus/PrintStatusState.hpp
     GUI/PrintStatus/PrintStatusThemes.cpp
