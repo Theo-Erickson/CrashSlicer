@@ -5524,7 +5524,8 @@ void GLCanvas3D::start_arrange_animation(const std::map<std::pair<int, int>, Vec
     const std::string seq = cfg->get("arrange_anim_sequence");
     m_arr_duration_ms   = std::max(60, arr_cfg_int(cfg->get("arrange_anim_duration_ms"), 480));
     const std::string overshoot = cfg->get("arrange_anim_overshoot");
-    m_arr_overshoot     = overshoot.empty() ? 1.70 : atof(overshoot.c_str());
+    // Keep to the Preferences range: past ~4 the back-ease flings objects far off the bed.
+    m_arr_overshoot     = std::clamp(overshoot.empty() ? 1.70 : atof(overshoot.c_str()), 0.0, 4.0);
     m_arr_amplitude_mm  = arr_cfg_int(cfg->get("arrange_anim_amplitude"), 15);
     const double stagger_ms = arr_cfg_int(cfg->get("arrange_anim_stagger_ms"), 60);
 
