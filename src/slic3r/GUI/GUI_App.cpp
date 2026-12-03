@@ -234,6 +234,10 @@
 
 #include "BitmapCache.hpp"
 #include "Notebook.hpp"
+#include "Splash/AnimatedSplash.hpp"
+#include "Splash/SplashCompose.hpp"
+#include "Splash/SplashGif.hpp"
+#include "Splash/SplashSources.hpp"
 #include "Widgets/Label.hpp"
 #include "Widgets/ProgressDialog.hpp"
 
@@ -3516,6 +3520,16 @@ bool GUI_App::on_init_inner()
 
     // Orca: use wxWeakRef to provent wild pointer.
     wxWeakRef<SplashScreen> scrn = nullptr;
+    // The animated splash, shown instead of scrn when "splash_theme" names a GIF (see SplashSources.hpp). Destroying it
+    // closes it, so it also goes away if startup throws.
+    std::unique_ptr<AnimatedSplash> animated_splash;
+    auto splash_shown = [&] { return scrn || animated_splash; };
+    auto splash_text  = [&](const wxString& text, int progress) {
+        if (scrn)
+            scrn->SetText(text, progress);
+        if (animated_splash)
+            animated_splash->SetText(text, progress);
+    };
     if (app_config->get("show_splash_screen") == "true") {
         // Detect position (display) to show the splash screen
         // Now this position is equal to the mainframe position
@@ -3527,10 +3541,22 @@ bool GUI_App::on_init_inner()
         }
 
         BOOST_LOG_TRIVIAL(info) << "begin to show the splash screen...";
-        //BBS use BBL splashScreen
-        scrn = new SplashScreen(splashscreen_pos);
+        // The classic splash unless a GIF is chosen and decodes. Orca's GIFs are copied to the splash folder the first
+        // time one may be needed, so users of the classic splash get no copies.
+        const std::string splash_theme = app_config->get("splash_theme");
+        if (!splash_theme.empty() && splash_theme != splash_classic_key())
+            seed_splash_dir(*app_config);
+        const SplashSource chosen_splash = splash_source(splash_theme);
+        SplashGif          splash_gif;
+        if (!chosen_splash.gif_path.empty() &&
+            splash_gif.load(chosen_splash.gif_path, wxSize(SPLASH_W, SPLASH_H), chosen_splash.darken)) {
+            animated_splash = std::make_unique<AnimatedSplash>(splash_gif, splashscreen_pos);
+        } else {
+            //BBS use BBL splashScreen
+            scrn = new SplashScreen(splashscreen_pos);
+        }
         wxYield();
-        scrn->SetText(_L("Loading configuration") + dots, 5);
+        splash_text(_L("Loading configuration") + dots, 5);
     }
 
     BOOST_LOG_TRIVIAL(info) << "loading systen presets...";
@@ -3695,8 +3721,8 @@ bool GUI_App::on_init_inner()
     } */
 
 
-    if (scrn) {
-        scrn->SetText(_L("Loading Plugins") + dots, 20);
+    if (splash_shown()) {
+        splash_text(_L("Loading Plugins") + dots, 20);
         wxYield();
     }
 
@@ -3800,7 +3826,7 @@ bool GUI_App::on_init_inner()
             // Enable all substitutions (in both user and system profiles), but log the substitutions in user profiles only.
             // If there are substitutions in system profiles, then a "reconfigure" event shall be triggered, which will force
             // installation of a compatible system preset, thus nullifying the system preset substitutions.
-            if (scrn) { scrn->SetText(_L("Loading printer & filament profiles") + dots, 30); wxYield(); }
+            if (splash_shown()) { splash_text(_L("Loading printer & filament profiles") + dots, 30); wxYield(); }
             init_params->preset_substitutions = preset_bundle->load_presets(*app_config, ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
         }
         catch (const std::exception& ex) {
@@ -3826,9 +3852,9 @@ bool GUI_App::on_init_inner()
     }
 #endif
 
-    if (scrn) {
+    if (splash_shown()) {
         const auto scrn_txt = _L("Creating main window") + dots;
-        scrn->SetText(scrn_txt, 70);
+        splash_text(scrn_txt, 70);
         wxYield();
     }
     BOOST_LOG_TRIVIAL(info) << "create the main window";
@@ -3862,7 +3888,7 @@ bool GUI_App::on_init_inner()
             plater_->set_printer_technology(ptFFF);
     }
     else {
-        if (scrn) { scrn->SetText(_L("Loading current preset") + dots, 85); wxYield(); }
+        if (splash_shown()) { splash_text(_L("Loading current preset") + dots, 85); wxYield(); }
         load_current_presets();
     }
 
@@ -3885,10 +3911,11 @@ bool GUI_App::on_init_inner()
 #ifdef __WINDOWS__
     mainframe->topbar()->SaveNormalRect();
 #endif
-    if (scrn) { scrn->SetText(_L("Showing main window") + dots, 95); wxYield(); }
+    if (splash_shown()) { splash_text(_L("Showing main window") + dots, 95); wxYield(); }
     mainframe->Show(true);
     // Close the splash now that the main UI is visible.
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
+    animated_splash.reset();
     BOOST_LOG_TRIVIAL(info) << "main frame firstly shown";
 
 //#if BBL_HAS_FIRST_PAGE
