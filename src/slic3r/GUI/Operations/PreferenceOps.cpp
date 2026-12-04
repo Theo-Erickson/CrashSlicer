@@ -14,6 +14,7 @@
 #include "slic3r/GUI/Mcp/McpOptions.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Preferences.hpp"
+#include "slic3r/GUI/Splash/SplashSources.hpp"
 #include "slic3r/GUI/WebViewDialog.hpp"
 #include "slic3r/plugin/host/PluginPages.hpp"
 
@@ -154,7 +155,6 @@ std::vector<Preference> build_table()
                {L("If this is enabled, when starting OrcaSlicer and another instance of the same OrcaSlicer is already running, that "
                   "instance will be reactivated instead.")});
 #endif
-    t.checkbox("show_splash_screen", L("Show splash screen"), {L("Show the splash screen during startup.")});
 #ifdef __linux__
     t.checkbox("window_buttons_on_left", L("Use window buttons on left side")).note = L("(Requires restart)");
     table.back().restart_needed = true;
@@ -169,6 +169,29 @@ std::vector<Preference> build_table()
         .note = L("(Requires restart)");
     table.back().restart_needed = true;
 #endif
+
+    //// GENERAL > Splash screen
+    // The splash has a section of its own: besides the switch it has a theme, a folder for the user's GIFs and a preview.
+    t.section(kGeneral, L("Splash screen"));
+    t.checkbox("show_splash_screen", L("Show splash screen"), {L("Show the splash screen during startup.")});
+    // The classic splash, then the names of Orca's GIFs (see SplashSources.hpp). Nothing stored shows the first entry,
+    // the classic splash, which is also what startup shows then. The dialog lists only the GIFs that are in the splash
+    // folder and adds any other GIF there under its file name. The theme names are names, shown as they are.
+    Preference& splash_theme = t.choice("splash_theme", L("Splash theme"),
+                                        {{splash_classic_key(), L("Classic (static)")},
+                                         {"circuit", "Circuit"},
+                                         {"makerspace", "Makerspace"},
+                                         {"crashspace", "CRASH Space"}, // CrashSlicer only
+                                         {"synthwave", "Synthwave"},
+                                         {"cyberpunk", "Cyberpunk"},
+                                         {"deepsea", "Deep Sea"},
+                                         {"retro", "Retro"},
+                                         {"fantasy", "Fantasy"},
+                                         {"techsalotl", "Techs-alotl"}}, // CrashSlicer only
+                                        {L("The classic static splash screen, or a GIF from the splash folder, which holds Orca's animated themes and any GIF you add."),
+                                         L("Takes effect at the next start.")});
+    splash_theme.own_row        = true; // the dialog shows a live preview under it
+    splash_theme.restart_needed = true;
 
     //// GENERAL > Features
     t.section(kGeneral, L("Features"));

@@ -1,6 +1,7 @@
 #ifndef slic3r_AnimatedTexture_hpp_
 #define slic3r_AnimatedTexture_hpp_
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -9,6 +10,13 @@
 #include "slic3r/GUI/GLTexture.hpp"
 
 namespace Slic3r::GUI {
+
+// Decodes the GIF in `bytes` (the whole file) and calls `on_frame` for each frame in order, with the frame composited
+// onto the animation's canvas - `width` x `height` RGBA, set before the first call - and how long it stays up, in
+// seconds. `on_frame` returns false to stop early. The canvas is reused, so copy what you keep. False if the bytes are
+// no GIF wxGIFDecoder can read; a truncated file still yields the frames before the cut.
+bool for_each_gif_frame(const std::vector<unsigned char> &bytes, int &width, int &height,
+                        const std::function<bool(const std::vector<unsigned char> &rgba, double delay)> &on_frame);
 
 // An illustration for the UI to draw: one still image, or the frames of an animated GIF together with
 // the delays the file asks for. Decoded on the CPU once and uploaded as one GL texture per frame.

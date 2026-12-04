@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <memory>
@@ -65,6 +66,8 @@ struct DecodedFrame
     double                     delay; // seconds
 };
 
+} // namespace
+
 // Every frame of a GIF, composited onto the animation's own canvas.
 //
 // A GIF frame is a sub-rectangle that is drawn over what came before it, and the one before says how
@@ -72,7 +75,8 @@ struct DecodedFrame
 // animation that only re-sends the pixels that changed - which is most of them - draws as a flicker of
 // disconnected patches. wxGIFDecoder hands over the raw palette indices, which is what makes replaying
 // it here straightforward: a transparent index means "keep what is underneath", nothing else does.
-bool decode_gif(const std::vector<unsigned char> &bytes, int &width, int &height, std::vector<DecodedFrame> &out)
+bool for_each_gif_frame(const std::vector<unsigned char> &bytes, int &width, int &height,
+                        const std::function<bool(const std::vector<unsigned char> &rgba, double delay)> &on_frame)
 {
     wxMemoryInputStream stream(bytes.data(), bytes.size());
     wxGIFDecoder        decoder;
@@ -126,7 +130,8 @@ bool decode_gif(const std::vector<unsigned char> &bytes, int &width, int &height
         // on 100 ms; an animation authored against that convention plays at the intended speed only if
         // this does the same.
         const long delay_ms = decoder.GetDelay(i);
-        out.push_back({ canvas, (delay_ms <= 10 ? 100.0 : double(delay_ms)) / 1000.0 });
+        if (!on_frame(canvas, (delay_ms <= 10 ? 100.0 : double(delay_ms)) / 1000.0))
+            break;
 
         if (disposal == wxANIM_TOBACKGROUND) {
             for (int y = 0; y < frame_size.GetHeight(); ++y) {
@@ -142,10 +147,8 @@ bool decode_gif(const std::vector<unsigned char> &bytes, int &width, int &height
             canvas = saved;
         }
     }
-    return !out.empty();
+    return true;
 }
-
-} // namespace
 
 bool AnimatedTexture::load_from_file(const std::string &path)
 {
@@ -163,7 +166,11 @@ bool AnimatedTexture::load_from_file(const std::string &path)
     int                       width = 0, height = 0;
 
     if (has_gif_signature(bytes)) {
-        if (!decode_gif(bytes, width, height, frames)) {
+        const bool decoded = for_each_gif_frame(bytes, width, height, [&frames](const std::vector<unsigned char> &rgba, double delay) {
+            frames.push_back({ rgba, delay });
+            return true;
+        });
+        if (!decoded || frames.empty()) {
             BOOST_LOG_TRIVIAL(error) << "AnimatedTexture: cannot decode GIF " << path;
             return false;
         }

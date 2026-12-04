@@ -541,6 +541,9 @@ void AppConfig::set_defaults()
     }
 
     // Orca
+    // CrashSlicer: the animated Circuit splash by default, where Orca shows its classic one.
+    if (get("splash_theme").empty())
+        set("splash_theme", "circuit");
     if(get("show_splash_screen").empty()) {
         set_bool("show_splash_screen", true);
     }
