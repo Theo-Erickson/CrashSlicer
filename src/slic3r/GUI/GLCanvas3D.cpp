@@ -117,6 +117,7 @@
 #include "Gizmos/GLGizmoUtils.hpp"
 
 #include "slic3r/GUI/Gizmos/GLGizmoPainterBase.hpp"
+#include "slic3r/GUI/AlignmentSnapTool.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 #include "slic3r/Utils/MacDarkMode.hpp"
 #include "slic3r/plugin/PluginManager.hpp"
@@ -2233,6 +2234,8 @@ GLCanvas3D::GLCanvas3D(wxGLCanvas* canvas, Bed3D &bed)
     m_timer_set_color.Bind(wxEVT_TIMER, &GLCanvas3D::on_set_color_timer, this);
     m_fps_overlay_timer.Bind(wxEVT_TIMER, &GLCanvas3D::on_fps_overlay_timer, this);
     load_arrange_settings();
+    m_snap = std::make_unique<AlignmentSnapTool>();
+    m_snap->load_settings();
 
     m_selection.set_volumes(&m_volumes.volumes);
 
@@ -3349,6 +3352,13 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
 
     // draw overlays
     _render_overlays();
+    // Orca: alignment-snap guides while dragging, targets for an idle single selection.
+    if (m_snap->render(m_model, m_selection, m_bed.build_volume().bounding_volume2d(), wxGetApp().plater()->get_camera(), m_mouse.dragging,
+                      m_canvas_type == ECanvasType::CanvasView3D && m_gizmos.get_current_type() == GLGizmosManager::Undefined && !m_mouse.dragging
+                          && !m_moving && !is_layers_editing_enabled() && m_selection.is_single_full_instance())) {
+        m_dirty = true; // keep repainting while the guides fade out
+        m_canvas->Refresh(false);
+    }
     m_frame_profiler.mark("ui");
 
     // Transform-clipboard eyedropper: a hint that follows the cursor while picking,
@@ -5260,6 +5270,12 @@ void GLCanvas3D::on_key(wxKeyEvent& evt)
         return;
 #endif
 
+    // Orca: the snap panel is capturing its suppress key.
+    if (m_snap->on_key(evt)) {
+        m_dirty = true;
+        return;
+    }
+
     auto       imgui         = wxGetApp().imgui();
     const int  keyCode       = evt.GetKeyCode();
     const bool imgui_claimed = imgui->claim_key_event(evt);
@@ -5786,6 +5802,14 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
     else if (evt.RightUp() && std::exchange(m_mouse.menu_armed, false) && _is_mouse_over_top_toolbar(pos.cast<double>()))
         show_toolbar_context_menu();
 
+    // Orca: close the snap-options popup when a click lands outside it (scene or another tool).
+    // ImGui captures clicks on the panel; the snap button toggles itself normally, so skip both.
+    if (evt.LeftDown() && m_main_toolbar.is_item_pressed("snap_align") && !ImGui::GetIO().WantCaptureMouse) {
+        const GLToolbarItem* snap_item = m_main_toolbar.get_item("snap_align");
+        if (snap_item == nullptr || !snap_item->is_hovered())
+            m_main_toolbar.release_toggable("snap_align");
+    }
+
     if (!mouse_in_layer_editing && m_main_toolbar.on_mouse(evt, *this)) {
         if (m_main_toolbar.is_any_item_pressed())
             m_gizmos.reset_all_states();
@@ -5807,6 +5831,26 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
         if (evt.LeftUp() || evt.MiddleUp() || evt.RightUp())
             mouse_up_cleanup();
         m_mouse.set_start_position_3D_as_invalid();
+        return;
+    }
+
+    // Orca: alignment targets. Clicking a landing spot moves the selection there as one undo step;
+    // its button release is swallowed so it doesn't deselect the object or pick the plate.
+    if (evt.LeftUp() && m_snap->take_swallowed_left_up()) {
+        mouse_up_cleanup();
+        return;
+    }
+    if (evt.Moving() && m_snap->has_targets())
+        m_dirty = true; // re-render so the hovered spot follows the mouse
+    if (const auto d = m_snap->hovered_target_offset(); evt.LeftDown() && d && !ImGui::GetIO().WantCaptureMouse) {
+        m_selection.setup_cache();
+        TransformationType tt;
+        tt.set_relative();
+        tt.set_world();
+        m_selection.translate(Vec3d(d->x(), d->y(), 0.0), tt);
+        do_move(L("Move to alignment target"));
+        m_snap->swallow_next_left_up();
+        m_dirty = true;
         return;
     }
 
@@ -6167,6 +6211,10 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
 
                             if (!has_mouse_capture()) // ORCA keep tracking mouse position while drag active and cursor not in window bounds
                                 m_canvas->CaptureMouse();
+
+                            // Orca: alignment snapping caches the neighbors it can snap to.
+                            if (m_model != nullptr)
+                                m_snap->begin_drag(*m_model, m_selection);
                         }
                     }
                 }
@@ -6220,7 +6268,8 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
 
                 TransformationType trafo_type;
                 trafo_type.set_relative();
-                m_selection.translate(cur_pos - m_mouse.drag.start_position_3D, trafo_type);
+                // Orca: alignment snapping corrects the drag.
+                m_selection.translate(m_snap->snap_delta(cur_pos - m_mouse.drag.start_position_3D, wxGetApp().plater()->get_camera().get_zoom()), trafo_type);
                 // Ghost transforms refresh from _render_imex_ghosts via the live GLVolume
                 // lookup, so no explicit update call is needed here.
                 if (current_printer_technology() == ptFFF) {
@@ -7343,6 +7392,7 @@ void GLCanvas3D::mouse_up_cleanup()
     m_moving = false;
     m_camera_movement = false;
     m_mouse.drag.move_volume_idx = -1;
+    m_snap->end_drag(); // Orca
     m_mouse.set_start_position_3D_as_invalid();
     m_mouse.set_start_position_2D_as_invalid();
     m_mouse.dragging = false;
@@ -8598,6 +8648,7 @@ void GLCanvas3D::apply_toolbar_layout()
     // The rebuild deletes the items: close what they own and drop the highlighter's pointer first.
     _deactivate_arrange_menu();
     _deactivate_layersediting_menu();
+    m_snap->stop_key_capture(); // Orca: the snap panel closes with its button
     m_toolbar_highlighter.invalidate();
     _init_main_toolbar();
     m_main_toolbar.set_icon_dirty();
@@ -8706,6 +8757,24 @@ bool GLCanvas3D::_init_main_toolbar()
             //_render_arrange_menu(0.5f * (left + right));
         }
     };
+    if (!m_main_toolbar.add_item(item))
+        return false;
+
+    // Orca: alignment snapping settings button (opens the snap options panel).
+    item.name = "snap_align";
+    item.icon_filename = m_is_dark ? "toolbar_snap_dark.svg" : "toolbar_snap.svg";
+    item.tooltip = _utf8(L("Alignment snapping settings"));
+    item.sprite_id++;
+    item.left.action_callback = []() {};
+    item.enabling_callback = []()->bool { return true; };
+    item.left.toggable = true;
+    item.left.render_callback = [this](float left, float right, float bottom, float top) {
+        if (m_canvas != nullptr)
+            m_snap->render_panel((1 + m_main_toolbar.get_item("snap_align")->render_left_pos) * get_canvas_size().get_width() / 2,
+                                m_main_toolbar.get_height(), get_scale());
+    };
+    item.right.toggable = false;
+    item.right.render_callback = GLToolbarItem::Default_Render_Callback;
     if (!m_main_toolbar.add_item(item))
         return false;
 
