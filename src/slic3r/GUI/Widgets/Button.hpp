@@ -73,7 +73,7 @@ public:
 
     bool SetFont(const wxFont& font) override;
 
-    void SetIcon(const wxString& icon);
+    void SetIcon(const wxString& icon, int px_cnt = 0); // px_cnt 0 keeps the current icon size
     void SetIcon(const wxBitmap& icon);
     void SetInactiveIcon(const wxString& icon);
 

@@ -5,6 +5,7 @@
 #include "GUI_App.hpp"
 #include "wxExtensions.hpp"
 #include "Widgets/Button.hpp"
+#include "TabIconFrames.hpp" // CrashSlicer: animated tab icon frames
 
 //BBS set font size
 
@@ -23,6 +24,8 @@
 #include <wx/window.h>
 
 wxDEFINE_EVENT(wxCUSTOMEVT_NOTEBOOK_SEL_CHANGED, wxCommandEvent);
+
+static constexpr int kAnimTimerMs = 16; // CrashSlicer: tab icon animation tick, about 60 Hz
 
 ButtonsListCtrl::ButtonsListCtrl(wxWindow *parent, wxBoxSizer* side_tools) :
     wxControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxTAB_TRAVERSAL)
@@ -68,6 +71,11 @@ ButtonsListCtrl::ButtonsListCtrl(wxWindow *parent, wxBoxSizer* side_tools) :
     //this->Bind(wxEVT_PAINT, &ButtonsListCtrl::OnPaint, this);
     Bind(wxEVT_SYS_COLOUR_CHANGED, [](auto& e){
     });
+
+    // CrashSlicer: one timer advances every playing tab icon animation.
+    m_anim_timer.SetOwner(this);
+    Bind(wxEVT_TIMER, &ButtonsListCtrl::on_anim_timer, this, m_anim_timer.GetId());
+    m_anim_mode = Slic3r::GUI::wxGetApp().app_config->get("tab_icon_animation");
 }
 
 void ButtonsListCtrl::OnPaint(wxPaintEvent&)
@@ -112,12 +120,19 @@ void ButtonsListCtrl::UpdateMode()
 void ButtonsListCtrl::Rescale()
 {
     //m_mode_sizer->msw_rescale();
+    // CrashSlicer: show the SVG icons while they rescale, then rebuild the frames at the new size.
+    for (size_t n = 0; n < m_anims.size(); ++n) {
+        set_anim_playing(n, false);
+        load_anim(n);
+    }
+
     int em = em_unit(this);
     for (Button* btn : m_pageButtons) {
         //BBS
         btn->SetMinSize({(btn->GetLabel().empty() ? 40 : 132) * em / 10, 36 * em / 10});
         btn->Rescale();
     }
+    update_anims();
 
     // BBS: no gap
     //m_btn_margin = std::lround(0.3 * em);
@@ -148,6 +163,7 @@ void ButtonsListCtrl::SetSelection(int sel)
 
     if (sel < 0 || sel >= static_cast<int>(m_pageButtons.size())) {
         m_selection = -1;
+        update_anims();
         Refresh();
         return;
     }
@@ -165,6 +181,7 @@ void ButtonsListCtrl::SetSelection(int sel)
     m_pageButtons[m_selection]->SetTextColor(text_color);
     m_pageButtons[m_selection]->SetSelected(true);
 
+    update_anims();
     Refresh();
 }
 
@@ -214,6 +231,24 @@ bool ButtonsListCtrl::InsertPage(size_t n, const wxString &text, bool bSelect /*
     m_pageButtons.insert(m_pageButtons.begin() + n, btn);
     m_pageLabels.insert(m_pageLabels.begin() + n, text); // ORCA
     m_pageIcons.insert(m_pageIcons.begin() + n, bmp_name);
+    // CrashSlicer: animate the icon while the tab is hovered.
+    m_anims.insert(m_anims.begin() + n, TabAnim());
+    load_anim(n);
+    m_hovered = -1;
+    btn->Bind(wxEVT_ENTER_WINDOW, [this, btn](wxMouseEvent& e) {
+        e.Skip();
+        if (auto it = std::find(m_pageButtons.begin(), m_pageButtons.end(), btn); it != m_pageButtons.end()) {
+            m_hovered = int(it - m_pageButtons.begin());
+            update_anims();
+        }
+    });
+    btn->Bind(wxEVT_LEAVE_WINDOW, [this, btn](wxMouseEvent& e) {
+        e.Skip();
+        if (m_hovered >= 0 && m_hovered < int(m_pageButtons.size()) && m_pageButtons[m_hovered] == btn) {
+            m_hovered = -1;
+            update_anims();
+        }
+    });
     m_buttons_sizer->Insert(n, new wxSizerItem(btn));
     m_buttons_sizer->SetCols(m_buttons_sizer->GetCols() + 1);
     m_sizer->Layout();
@@ -234,6 +269,8 @@ void ButtonsListCtrl::RemovePage(size_t n)
     m_pageButtons.erase(m_pageButtons.begin() + n);
     m_pageLabels.erase(m_pageLabels.begin() + n); // ORCA
     m_pageIcons.erase(m_pageIcons.begin() + n);
+    m_anims.erase(m_anims.begin() + n); // CrashSlicer
+    m_hovered = -1;
     m_buttons_sizer->Remove(n);
 #if __WXOSX__
     RemoveChild(btn);
@@ -242,6 +279,7 @@ void ButtonsListCtrl::RemovePage(size_t n)
 #endif
     btn->Destroy();
     m_sizer->Layout();
+    update_anims();
 }
 
 void ButtonsListCtrl::SetPageInactiveImage(size_t n, const std::string& bmp_name)
@@ -307,6 +345,87 @@ void ButtonsListCtrl::SetOverflowButton(wxWindow* button)
         m_sizer->Insert(1, m_overflow_button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxBOTTOM, m_btn_margin);
 
     m_sizer->Layout();
+}
+
+// CrashSlicer: animated tab icons
+
+void ButtonsListCtrl::RefreshAnimMode()
+{
+    m_anim_mode = Slic3r::GUI::wxGetApp().app_config->get("tab_icon_animation");
+    update_anims();
+}
+
+void ButtonsListCtrl::load_anim(size_t n)
+{
+    TabAnim& anim = m_anims[n];
+    anim = TabAnim();
+    TabIconData data;
+    if (!TabIconFrames_Get(m_pageIcons[n], data))
+        return;
+
+    // Draw the frames at the size the tab's SVG icon has on this screen.
+    const wxSize size = ScalableBitmap(this, m_pageIcons[n], 20).GetBmpSize();
+    for (int i = 0; i < data.nframes; ++i) {
+        wxImage img(data.w, data.h);
+        img.InitAlpha();
+        unsigned char* rgb   = img.GetData();
+        unsigned char* alpha = img.GetAlpha();
+        const uint8_t* src   = data.frames[i];
+        for (int p = 0; p < data.w * data.h; ++p) {
+            rgb[3 * p]     = src[4 * p];
+            rgb[3 * p + 1] = src[4 * p + 1];
+            rgb[3 * p + 2] = src[4 * p + 2];
+            alpha[p]       = src[4 * p + 3];
+        }
+        if (size.x > 0 && size.y > 0 && size != wxSize(data.w, data.h))
+            img.Rescale(size.x, size.y, wxIMAGE_QUALITY_HIGH);
+        anim.frames.emplace_back(img);
+        anim.delays_ms.push_back(data.delays[i] > 0 ? data.delays[i] : 60);
+    }
+}
+
+void ButtonsListCtrl::update_anims()
+{
+    // An empty or unknown preference value animates both, as "always" does.
+    const bool on_select = m_anim_mode != "never" && m_anim_mode != "hover_only";
+    const bool on_hover  = m_anim_mode != "never" && m_anim_mode != "active_only";
+    for (size_t n = 0; n < m_anims.size(); ++n)
+        set_anim_playing(n, (on_select && int(n) == m_selection) || (on_hover && int(n) == m_hovered));
+}
+
+void ButtonsListCtrl::set_anim_playing(size_t n, bool playing)
+{
+    TabAnim& anim = m_anims[n];
+    if (anim.frames.empty() || anim.playing == playing)
+        return;
+    anim.playing    = playing;
+    anim.current    = 0;
+    anim.elapsed_ms = 0;
+    if (playing) {
+        m_pageButtons[n]->SetIcon(anim.frames.front());
+        if (!m_anim_timer.IsRunning())
+            m_anim_timer.Start(kAnimTimerMs);
+    } else
+        m_pageButtons[n]->SetIcon(wxString::FromUTF8(m_pageIcons[n]), 20);
+}
+
+void ButtonsListCtrl::on_anim_timer(wxTimerEvent&)
+{
+    bool any_playing = false;
+    for (size_t n = 0; n < m_anims.size(); ++n) {
+        TabAnim& anim = m_anims[n];
+        if (!anim.playing)
+            continue;
+        any_playing = true;
+        anim.elapsed_ms += kAnimTimerMs;
+        if (anim.elapsed_ms < anim.delays_ms[anim.current])
+            continue;
+        anim.elapsed_ms = 0;
+        anim.current    = (anim.current + 1) % int(anim.frames.size());
+        m_pageButtons[n]->SetIcon(anim.frames[anim.current]);
+    }
+    if (!any_playing)
+        m_anim_timer.Stop();
 }
 
 //#endif // _WIN32

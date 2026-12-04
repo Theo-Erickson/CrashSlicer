@@ -189,9 +189,9 @@ bool Button::SetFont(const wxFont& font)
     return true;
 }
 
-void Button::SetIcon(const wxString& icon)
+void Button::SetIcon(const wxString& icon, int px_cnt)
 {
-    auto tmpBitmap = ScalableBitmap(this, icon.ToStdString(), this->active_icon.px_cnt());
+    auto tmpBitmap = ScalableBitmap(this, icon.ToStdString(), px_cnt > 0 ? px_cnt : this->active_icon.px_cnt());
     if (!icon.IsEmpty()) {
         // BBS set button icon default size to 20
         if (!tmpBitmap.bmp().IsSameAs(this->active_icon.bmp())) {

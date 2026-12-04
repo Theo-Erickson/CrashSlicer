@@ -20,6 +20,7 @@
 #include <wx/window.h>
 #include <wx/defs.h>
 #include <wx/notebook.h>
+#include <wx/timer.h>
 
 class wxObject;
 
@@ -33,7 +34,7 @@ class ButtonsListCtrl : public wxControl
 public:
     // BBS
     ButtonsListCtrl(wxWindow* parent, wxBoxSizer* side_tools = NULL);
-    ~ButtonsListCtrl() {}
+    ~ButtonsListCtrl() { m_anim_timer.Stop(); }
 
     void OnPaint(wxPaintEvent&);
     void SetSelection(int sel);
@@ -59,8 +60,30 @@ public:
     // an overflow indicator. Pass nullptr to remove it; ownership stays with the caller.
     void SetOverflowButton(wxWindow* button);
     wxWindow* GetOverflowButton() const { return m_overflow_button; }
+    // CrashSlicer: re-read the "tab_icon_animation" preference and start or stop the tab icon animations.
+    void RefreshAnimMode();
 
 private:
+    // CrashSlicer: animated tab icons. A tab whose icon has frames in TabIconFrames.hpp plays them while
+    // it is selected and/or hovered, as the "tab_icon_animation" preference says; otherwise it shows its SVG.
+    struct TabAnim
+    {
+        std::vector<wxBitmap> frames;
+        std::vector<int>      delays_ms;
+        int                   current{0};
+        int                   elapsed_ms{0};
+        bool                  playing{false};
+    };
+    void load_anim(size_t n);
+    void update_anims();
+    void set_anim_playing(size_t n, bool playing);
+    void on_anim_timer(wxTimerEvent&);
+
+    std::vector<TabAnim>            m_anims;
+    wxTimer                         m_anim_timer;
+    std::string                     m_anim_mode;
+    int                             m_hovered{-1};
+
     wxFlexGridSizer*                m_buttons_sizer;
     wxBoxSizer*                     m_sizer;
     // BBS: use Button
