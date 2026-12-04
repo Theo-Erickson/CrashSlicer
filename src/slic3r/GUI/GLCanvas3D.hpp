@@ -775,6 +775,22 @@ private:
     wxTimer m_fps_overlay_timer;
     // True during the frame the timer requested, which is not counted.
     bool m_fps_overlay_tick{ false };
+    // Auto-arrange "snap" animation (visual only): glides objects from their pre-arrange
+    // positions to the arranged ones with an ease-out-back settle. Keyed by composite
+    // (object_id, instance_id) so it survives the scene rebuild that arrange triggers.
+    wxTimer m_arrange_anim_timer;
+    bool    m_arrange_anim_active{ false };
+    int64_t m_arrange_anim_start_ms{ 0 };
+    // Per-object travel: (start - final) XY delta plus a start delay used for staggering.
+    struct ArrangeAnimItem { Vec3d delta{ Vec3d::Zero() }; double delay_ms{ 0.0 }; };
+    std::map<std::pair<int, int>, ArrangeAnimItem> m_arrange_anim_items;
+    // Style params, snapshotted from AppConfig when an animation starts.
+    int    m_arr_easing{ 0 };
+    int    m_arr_path{ 0 };
+    double m_arr_duration_ms{ 480.0 };
+    double m_arr_overshoot{ 1.70158 };
+    double m_arr_amplitude_mm{ 15.0 };
+    double m_arr_total_ms{ 480.0 };
     LayersEditing m_layers_editing;
     Mouse m_mouse;
     // Orca: Gesture pans have their own lifecycle and stable world-space anchor.
@@ -1289,6 +1305,13 @@ public:
     void zoom_to_gcode();
     //BBS -1 for current plate
     void zoom_to_plate(int plate_idx = -1);
+
+    // Auto-arrange "snap" animation: seed each matching volume with a start->final XY
+    // delta and ease it to zero. `deltas` is keyed by (object_id, instance_id) and holds
+    // (pre-arrange offset - arranged offset). Cosmetic only; caller gates on the setting.
+    void start_arrange_animation(const std::map<std::pair<int, int>, Vec3d>& deltas);
+    void stop_arrange_animation();
+
     void select_view(const std::string& direction);
     //BBS: add part plate related logic
     void select_plate();
@@ -1471,6 +1494,8 @@ public:
     void on_render_timer(wxTimerEvent& evt);
     void on_set_color_timer(wxTimerEvent& evt);
     void on_fps_overlay_timer(wxTimerEvent& evt);
+    // Advances the auto-arrange "snap" animation one frame (driven by m_arrange_anim_timer).
+    void _advance_arrange_animation();
     void on_mouse(wxMouseEvent& evt);
     // A click on a plate or one of its icons, by its bed picking id, as on_mouse() does it for the one
     // under the pointer (MCP calls it for an icon it names): a left click selects the plate or runs the

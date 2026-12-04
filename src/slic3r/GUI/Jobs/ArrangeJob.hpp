@@ -55,6 +55,10 @@ class ArrangeJob : public Job
     // arranger works in.
     ImexArrangeInput m_imex;
 
+    // Pre-arrange world offsets per (object_index, instance_index), captured before the
+    // arrange result is applied, so the canvas can play a cosmetic "snap" glide afterwards.
+    std::map<std::pair<int, int>, Vec3d> m_start_offsets;
+
     arrangement::ArrangeParams params;
     int current_plate_index = 0;
     Polygon bed_poly;

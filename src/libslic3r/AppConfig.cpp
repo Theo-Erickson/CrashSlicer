@@ -444,6 +444,25 @@ void AppConfig::set_defaults()
     if (get("show_center_of_mass").empty())
         set_bool("show_center_of_mass", false);
 
+    // Cosmetic: glide objects into place after auto-arrange instead of teleporting them.
+    if (get("arrange_snap_animation").empty())
+        set_bool("arrange_snap_animation", false);
+    // Style of that glide. Stored as stable string/int values.
+    if (get("arrange_anim_easing").empty())
+        set("arrange_anim_easing", "overshoot");
+    if (get("arrange_anim_path").empty())
+        set("arrange_anim_path", "straight");
+    if (get("arrange_anim_sequence").empty())
+        set("arrange_anim_sequence", "stagger");
+    if (get("arrange_anim_duration_ms").empty())
+        set("arrange_anim_duration_ms", "480");
+    if (get("arrange_anim_overshoot").empty())
+        set("arrange_anim_overshoot", "1.70");
+    if (get("arrange_anim_amplitude").empty())
+        set("arrange_anim_amplitude", "15");    // mm (arc/wave/jag size, or drop height basis)
+    if (get("arrange_anim_stagger_ms").empty())
+        set("arrange_anim_stagger_ms", "60");
+
 #ifdef _WIN32
 
 //#ifdef SUPPORT_3D_CONNEXION
