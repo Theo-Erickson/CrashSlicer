@@ -153,6 +153,14 @@ set(SLIC3R_GUI_SOURCES
     GUI/Splash/SplashPreviewPanel.hpp
     GUI/Splash/SplashSources.cpp
     GUI/Splash/SplashSources.hpp
+    GUI/PrintStatus/PrintStatusIcon.cpp
+    GUI/PrintStatus/PrintStatusIcon.hpp
+    GUI/PrintStatus/PrintStatusMonitor.cpp
+    GUI/PrintStatus/PrintStatusMonitor.hpp
+    GUI/PrintStatus/PrintStatusState.cpp
+    GUI/PrintStatus/PrintStatusState.hpp
+    GUI/PrintStatus/PrintStatusThemes.cpp
+    GUI/PrintStatus/PrintStatusThemes.hpp
     GUI/ColorPickerDialog.cpp
     GUI/ColorPickerDialog.hpp
     GUI/ActionRegistry.cpp
