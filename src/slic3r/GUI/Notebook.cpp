@@ -285,7 +285,9 @@ void ButtonsListCtrl::RemovePage(size_t n)
 void ButtonsListCtrl::SetPageInactiveImage(size_t n, const std::string& bmp_name)
 {
     if (n < m_pageButtons.size())
-        m_pageButtons[n]->SetInactiveIcon(bmp_name);
+        // A tab that is selected when it is added already shows an animation frame, which has no icon size,
+        // so give the inactive icon the tab icon size the animation restores to.
+        m_pageButtons[n]->SetInactiveIcon(bmp_name, 20);
 }
 
 bool ButtonsListCtrl::SetPageImage(size_t n, const std::string& bmp_name) const

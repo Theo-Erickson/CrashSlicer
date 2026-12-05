@@ -212,9 +212,9 @@ void Button::SetIcon(const wxBitmap& icon)
     Refresh();
 }
 
-void Button::SetInactiveIcon(const wxString& icon)
+void Button::SetInactiveIcon(const wxString& icon, int px_cnt)
 {
-    this->inactive_icon = icon.IsEmpty() ? ScalableBitmap() : ScalableBitmap(this, icon.ToStdString(), this->active_icon.px_cnt());
+    this->inactive_icon = icon.IsEmpty() ? ScalableBitmap() : ScalableBitmap(this, icon.ToStdString(), px_cnt > 0 ? px_cnt : this->active_icon.px_cnt());
     Refresh();
 }
 
