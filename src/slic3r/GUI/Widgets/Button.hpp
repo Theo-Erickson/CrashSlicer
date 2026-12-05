@@ -75,7 +75,7 @@ public:
 
     void SetIcon(const wxString& icon, int px_cnt = 0); // px_cnt 0 keeps the current icon size
     void SetIcon(const wxBitmap& icon);
-    void SetInactiveIcon(const wxString& icon);
+    void SetInactiveIcon(const wxString& icon, int px_cnt = 0); // px_cnt 0 takes the current icon size
 
     void SetMinSize(const wxSize& size) override;
     void SetMaxSize(const wxSize& size) override;
