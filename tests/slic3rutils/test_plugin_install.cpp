@@ -1194,3 +1194,117 @@ TEST_CASE("a plugin root outside the allowed directories is rejected before dele
     // Rejection happens before removal, so the outside root is untouched.
     CHECK(fs::is_directory(outside_root));
 }
+
+TEST_CASE("a wheel's distribution name is its file name up to the version, normalized", "[PluginInstall]")
+{
+    CHECK(wheel_distribution_name("demo_pkg-1.0-py3-none-any.whl") == "demo_pkg");
+    CHECK(wheel_distribution_name("Demo.Pkg-2.0-py3-none-any.WHL") == "demo_pkg");
+    CHECK(wheel_distribution_name("demo_pkg.whl") == "demo_pkg");
+}
+
+TEST_CASE("every version of a local wheel installs as the same plugin", "[PluginInstall]")
+{
+    ScopedDataDir      data_dir_guard("wheel-version-install");
+    ScopedTemporaryDir wheel_source("wheel-version-source");
+
+    const fs::path v1 = wheel_source.path() / "demo_pkg-1.0-py3-none-any.whl";
+    const fs::path v2 = wheel_source.path() / "demo_pkg-2.0-py3-none-any.whl";
+    write_wheel(v1, "demo_pkg");
+    write_wheel(v2, "demo_pkg");
+    CHECK(plugin_loader::local_plugin_key_for_package(v1) == "demo_pkg");
+    CHECK(plugin_loader::local_plugin_key_for_package(v2) == "demo_pkg");
+
+    PluginDescriptor first;
+    std::string      error;
+    REQUIRE(plugin_loader::install_plugin(v1, /*cloud_user_id=*/"", first, error));
+    CHECK(first.plugin_key == "demo_pkg");
+
+    // The second version is an update of the installed one, which it replaces in the same folder.
+    PluginDescriptor inspected;
+    bool             existing = false;
+    REQUIRE(plugin_loader::inspect_local_plugin_package(v2, inspected, existing, error));
+    CHECK(existing);
+
+    PluginDescriptor second;
+    REQUIRE(plugin_loader::install_plugin(v2, /*cloud_user_id=*/"", second, error));
+    CHECK(second.plugin_key == "demo_pkg");
+    CHECK(second.plugin_root == first.plugin_root);
+
+    std::vector<std::string> installed;
+    for (const fs::directory_entry& entry : fs::directory_iterator(data_dir_guard.plugins_dir()))
+        if (fs::is_directory(entry.status()) && !is_ignored_plugin_directory(entry.path()))
+            installed.push_back(entry.path().filename().string());
+    CHECK(installed == std::vector<std::string>{"demo_pkg.whl"});
+    CHECK(fs::is_regular_file(data_dir_guard.plugins_dir() / "demo_pkg.whl" / "demo_pkg.whl"));
+}
+
+TEST_CASE("installing a wheel takes over an older version installed under its versioned name", "[PluginInstall]")
+{
+    ScopedDataDir      data_dir_guard("wheel-legacy-install");
+    ScopedTemporaryDir wheel_source("wheel-legacy-source");
+
+    // Installs before version-free wheel names kept each version in a folder named after its file.
+    const fs::path legacy_dir = data_dir_guard.plugins_dir() / "demo_pkg-1.0-py3-none-any.whl";
+    write_wheel(legacy_dir / "demo_pkg-1.0-py3-none-any.whl", "demo_pkg");
+    // Another distribution whose name starts the same way is not an older version of this one.
+    const fs::path unrelated_dir = data_dir_guard.plugins_dir() / "demo_pkg_extra-1.0-py3-none-any.whl";
+    write_wheel(unrelated_dir / "demo_pkg_extra-1.0-py3-none-any.whl", "demo_pkg_extra");
+
+    const fs::path v2 = wheel_source.path() / "demo_pkg-2.0-py3-none-any.whl";
+    write_wheel(v2, "demo_pkg");
+    // A second older version, enabled, is the one taken over; the other is removed with it.
+    const fs::path enabled_dir = data_dir_guard.plugins_dir() / "demo_pkg-1.5-py3-none-any.whl";
+    write_wheel(enabled_dir / "demo_pkg-1.5-py3-none-any.whl", "demo_pkg");
+    write_raw_install_state(enabled_dir, {{"enabled", true}});
+    CHECK(plugin_loader::find_legacy_local_wheel_installs(v2) == std::vector<fs::path>{enabled_dir, legacy_dir});
+
+    PluginDescriptor inspected;
+    bool             existing = false;
+    std::string      error;
+    REQUIRE(plugin_loader::inspect_local_plugin_package(v2, inspected, existing, error));
+    CHECK(existing);
+
+    PluginDescriptor installed;
+    REQUIRE(plugin_loader::install_plugin(v2, /*cloud_user_id=*/"", installed, error));
+    CHECK(installed.plugin_key == "demo_pkg");
+    CHECK_FALSE(fs::exists(legacy_dir));
+    CHECK_FALSE(fs::exists(enabled_dir));
+    CHECK(fs::is_regular_file(data_dir_guard.plugins_dir() / "demo_pkg.whl" / "demo_pkg.whl"));
+    CHECK_FALSE(fs::exists(data_dir_guard.plugins_dir() / "demo_pkg.whl" / "demo_pkg-1.5-py3-none-any.whl"));
+    CHECK(fs::is_directory(unrelated_dir));
+    CHECK(plugin_loader::find_legacy_local_wheel_installs(v2).empty());
+}
+
+TEST_CASE("updating a wheel installed under its versioned name keeps the plugin's storage", "[PluginInstall][Python]")
+{
+    ScopedPluginManager plugin_system;
+    if (!plugin_system.initialized)
+        SKIP("Bundled Python interpreter unavailable: " + PythonInterpreter::instance().last_error());
+
+    ScopedDataDir      data_dir_guard("wheel-legacy-storage");
+    ScopedTemporaryDir wheel_source("wheel-legacy-storage-source");
+
+    const std::string legacy_key = "demo_pkg-1.0-py3-none-any";
+    write_wheel(data_dir_guard.plugins_dir() / (legacy_key + ".whl") / (legacy_key + ".whl"), "demo_pkg");
+    const fs::path storage = data_dir_guard.plugins_dir() / "plugin_data";
+    fs::create_directories(storage / legacy_key);
+    write_py_file(storage / legacy_key, "records.json", "{}");
+
+    PluginManager& manager = PluginManager::instance();
+    manager.discover_plugins(/*async=*/false, /*clear=*/true);
+    PluginDescriptor legacy;
+    REQUIRE(manager.try_get_plugin_descriptor(legacy_key, legacy));
+
+    const fs::path v2 = wheel_source.path() / "demo_pkg-2.0-py3-none-any.whl";
+    write_wheel(v2, "demo_pkg");
+    std::string error;
+    REQUIRE(manager.install_plugin(v2, error));
+    manager.discover_plugins(/*async=*/false, /*clear=*/true);
+
+    // One plugin remains, under the version-free key, and its storage moved with it.
+    PluginDescriptor updated;
+    CHECK(manager.try_get_plugin_descriptor("demo_pkg", updated));
+    CHECK_FALSE(manager.try_get_plugin_descriptor(legacy_key, legacy));
+    CHECK(fs::is_regular_file(storage / "demo_pkg" / "records.json"));
+    CHECK_FALSE(fs::exists(storage / legacy_key));
+}

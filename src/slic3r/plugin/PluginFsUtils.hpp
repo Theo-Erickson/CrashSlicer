@@ -151,6 +151,11 @@ bool read_wheel_install_metadata(const boost::filesystem::path& whl_path, WheelI
 // spelling for the file it is handed, so the staged copy is normalized instead of rejecting it.
 bool has_wheel_extension(const boost::filesystem::path& path);
 
+// The distribution a wheel file name belongs to: the name before the first '-' (PEP 427), normalized as a
+// package name, lower case with '-' and '.' as '_'. "Demo.Pkg-1.0-py3-none-any.whl" gives "demo_pkg"; a
+// name without a version ("demo.whl") gives its stem.
+std::string wheel_distribution_name(const std::string& wheel_filename);
+
 // Find the single plugin entry file (.py or .whl) in a directory.
 // Ignores __whl_extracted__ and hidden files/dirs.
 // Returns the path to the entry file, or an empty path with error set if zero or multiple candidates.
