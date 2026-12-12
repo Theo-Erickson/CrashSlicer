@@ -1709,6 +1709,8 @@ bool PluginManager::install_plugin_impl(const boost::filesystem::path& filepath,
                                         bool* install_target_intact, const PluginInstallState* preserved_state,
                                         bool mark_error_on_failure)
 {
+    namespace fs = boost::filesystem;
+
     error.clear();
 
     std::string wait_error;
@@ -1729,11 +1731,25 @@ bool PluginManager::install_plugin_impl(const boost::filesystem::path& filepath,
     }
 
     // A local overwrite must not leave the old module holding the package file or its Python
-    // namespace while the installer replaces the package on disk.
+    // namespace while the installer replaces the package on disk. An older version of a wheel may
+    // still sit in versioned folders under their own keys; the installer replaces those folders, so
+    // their plugins are unloaded too, and its storage and capability config move to the new key below.
+    std::vector<std::string> legacy_plugin_keys;
     if (!plugin_descriptor.is_cloud_plugin()) {
-        const std::string local_plugin_key = make_local_plugin_key(filepath.stem().string());
+        const std::string local_plugin_key = plugin_loader::local_plugin_key_for_package(filepath);
         if (is_plugin_loaded(local_plugin_key))
             unload_plugin(local_plugin_key);
+
+        for (const fs::path& legacy_dir : plugin_loader::find_legacy_local_wheel_installs(filepath)) {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            for (const Plugin& plugin : m_plugins)
+                if (!plugin.descriptor.is_cloud_plugin() && fs::path(plugin.descriptor.plugin_root) == legacy_dir &&
+                    plugin.descriptor.plugin_key != local_plugin_key)
+                    legacy_plugin_keys.push_back(plugin.descriptor.plugin_key);
+        }
+        for (const std::string& legacy_key : legacy_plugin_keys)
+            if (is_plugin_loaded(legacy_key))
+                unload_plugin(legacy_key);
     }
 
     if (!plugin_loader::install_plugin(filepath, cloud_user_id, plugin_descriptor, error, install_target_intact,
@@ -1759,7 +1775,35 @@ bool PluginManager::install_plugin_impl(const boost::filesystem::path& filepath,
         clear_plugin_error(plugin_descriptor.plugin_key);
     }
 
+    // In the installer's order, so the enabled install's storage is the one kept.
+    for (const std::string& legacy_key : legacy_plugin_keys)
+        adopt_legacy_plugin_key(legacy_key, plugin_descriptor.plugin_key);
+
     return true;
+}
+
+void PluginManager::adopt_legacy_plugin_key(const std::string& legacy_key, const std::string& plugin_key)
+{
+    namespace fs = boost::filesystem;
+
+    // The plugin's own files keep working under the new key: its storage folder moves unless the new
+    // key already has one, and its saved capability config is re-keyed. Preset overrides that name the
+    // old key are left as they are.
+    const fs::path            storage_root = fs::path(get_orca_plugins_dir()) / PLUGIN_DATA_DIR;
+    boost::system::error_code ec;
+    if (fs::is_directory(storage_root / legacy_key, ec) && !fs::exists(storage_root / plugin_key, ec)) {
+        fs::rename(storage_root / legacy_key, storage_root / plugin_key, ec);
+        if (ec)
+            BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": could not move the storage of " << legacy_key << " to "
+                                       << plugin_key << ": " << ec.message();
+    }
+    m_config.rename_plugin_key(legacy_key, plugin_key);
+
+    // The old entry's package is gone (the installer adopted its folder), so it is dropped rather than
+    // left behind as a missing plugin.
+    unload_and_erase_if([&legacy_key](const Plugin& plugin) { return plugin.descriptor.plugin_key == legacy_key; });
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_missing_plugin_keys.erase(legacy_key);
 }
 
 // ── Cloud overlay ───────────────────────────────────────────────────────────────────────────

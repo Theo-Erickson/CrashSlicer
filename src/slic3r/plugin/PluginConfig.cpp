@@ -180,6 +180,28 @@ bool CapabilityConfigDocument::erase(const PluginCapabilityId& id)
     return erased;
 }
 
+bool CapabilityConfigDocument::rename_plugin_key(const std::string& from_key, const std::string& to_key)
+{
+    bool changed = false;
+    for (auto it = m_entries.begin(); it != m_entries.end();) {
+        if (it->first.plugin_key != from_key) {
+            ++it;
+            continue;
+        }
+        PluginCapabilityId id = it->first;
+        id.plugin_key         = to_key;
+        if (m_entries.count(id) == 0) {
+            nlohmann::json entry = it->second;
+            if (entry.is_object())
+                entry[KEY_PLUGIN] = to_key;
+            m_entries.emplace(id, std::move(entry));
+        }
+        it      = m_entries.erase(it);
+        changed = true;
+    }
+    return changed;
+}
+
 bool CapabilityConfigDocument::prune_unreferenced(const std::set<std::pair<PluginCapabilityType, std::string>>& referenced)
 {
     bool changed = false;
@@ -293,6 +315,21 @@ void PluginConfig::save_config(const CapabilityConfigEntry& config)
 
     std::lock_guard<std::mutex> lock(m_mutex);
     m_dirty = m_document.upsert(config) || m_dirty;
+}
+
+bool PluginConfig::rename_plugin_key(const std::string& from_key, const std::string& to_key)
+{
+    if (from_key.empty() || to_key.empty() || from_key == to_key)
+        return true;
+
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_document.rename_plugin_key(from_key, to_key))
+            return true;
+        m_dirty = true;
+    }
+
+    return save();
 }
 
 bool PluginConfig::erase_capability_config(const PluginCapabilityId& id)

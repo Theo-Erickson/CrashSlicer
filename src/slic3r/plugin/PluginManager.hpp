@@ -343,6 +343,9 @@ private:
     void run_discovery(bool async, bool clear);
     void run_discovery_task(bool clear);
     void merge_discovered_plugins(std::vector<PluginDescriptor> discovered, bool clear);
+    // After an install adopted an older wheel install that had its own (versioned) key: move that key's
+    // storage folder and capability config to plugin_key, and drop the old registry entry.
+    void adopt_legacy_plugin_key(const std::string& legacy_key, const std::string& plugin_key);
 
     // Unload every loaded Plugin matching should_remove, then erase every matching entry (loaded or
     // not). Unloading runs outside m_mutex (Python teardown and lifecycle callbacks can re-enter the
