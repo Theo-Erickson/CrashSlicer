@@ -76,16 +76,28 @@ boost::filesystem::path local_plugin_root()
     return boost::filesystem::path(data_dir()) / "orca_plugins";
 }
 
-boost::filesystem::path local_plugin_install_dir(const boost::filesystem::path& source_path)
+// The name a local package is installed under. A .py keeps its file name. A wheel's file name carries its
+// version ("demo-1.2-py3-none-any.whl"), so it is installed as "<distribution>.whl": every version of the
+// wheel then lands in the same folder under the same plugin key, and installing a newer one replaces the
+// older one instead of adding a second plugin. The loader stages the installed wheel under a PEP 427 name
+// for uv (see wheel_install::ensure_installed), so the stored name need not be one.
+std::string installed_package_filename(const boost::filesystem::path& source_path)
 {
-    // Folder name follows the plugin filename and is the install/backup conflict unit;
-    // plugin_key is the file stem of the same file.
-    return local_plugin_root() / filesystem_safe_escape(source_path.filename().string());
+    if (plugin_package_extension(source_path) != ".whl")
+        return source_path.filename().string();
+    return wheel_distribution_name(source_path.filename().string()) + ".whl";
 }
 
-void assign_local_plugin_key(PluginDescriptor& plugin_descriptor, const boost::filesystem::path& entry_file)
+boost::filesystem::path local_plugin_install_dir(const boost::filesystem::path& source_path)
 {
-    plugin_descriptor.plugin_key = make_local_plugin_key(entry_file.stem().string());
+    // Folder name follows the installed filename and is the install/backup conflict unit;
+    // plugin_key is the stem of the same name.
+    return local_plugin_root() / filesystem_safe_escape(installed_package_filename(source_path));
+}
+
+void assign_local_plugin_key(PluginDescriptor& plugin_descriptor, const boost::filesystem::path& source_path)
+{
+    plugin_descriptor.plugin_key = local_plugin_key_for_package(source_path);
 }
 
 bool read_local_plugin_package_metadata(const boost::filesystem::path& source_path,
@@ -612,6 +624,54 @@ bool install_packages(const std::vector<std::string>& pkgs, std::string& error)
     return PythonInterpreter::run_uv(args, std::chrono::seconds(120), error);
 }
 
+std::string local_plugin_key_for_package(const boost::filesystem::path& source_path)
+{
+    return make_local_plugin_key(boost::filesystem::path(installed_package_filename(source_path)).stem().string());
+}
+
+std::vector<boost::filesystem::path> find_legacy_local_wheel_installs(const boost::filesystem::path& source_path)
+{
+    namespace fs = boost::filesystem;
+
+    std::vector<fs::path> found;
+    if (plugin_package_extension(source_path) != ".whl")
+        return found;
+
+    const std::string distribution = wheel_distribution_name(source_path.filename().string());
+    const fs::path    final_dir    = local_plugin_install_dir(source_path);
+    const fs::path    root         = local_plugin_root();
+
+    boost::system::error_code ec;
+    if (!fs::is_directory(extended_path(root), ec))
+        return found;
+    for (fs::directory_iterator it(extended_path(root), ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path dir = root / it->path().filename();
+        if (dir == final_dir || is_ignored_plugin_directory(dir) || !fs::is_directory(it->status()))
+            continue;
+        // Installs before version-free wheel names used the wheel's own file name for the folder, so a
+        // versioned folder of the same distribution is an older install of this plugin.
+        const std::string name = dir.filename().string();
+        if (plugin_package_extension(dir) == ".whl" && name.find('-') != std::string::npos &&
+            wheel_distribution_name(name) == distribution)
+            found.push_back(dir);
+    }
+
+    // The one the user has enabled comes first, so its settings are the ones kept; then the newest.
+    const auto enabled = [](const fs::path& dir) {
+        PluginInstallState state;
+        return read_install_state(dir, state) && state.enabled;
+    };
+    const auto modified = [](const fs::path& dir) {
+        boost::system::error_code time_ec;
+        return fs::last_write_time(extended_path(dir), time_ec);
+    };
+    std::stable_sort(found.begin(), found.end(), [&](const fs::path& a, const fs::path& b) {
+        const bool a_enabled = enabled(a), b_enabled = enabled(b);
+        return a_enabled != b_enabled ? a_enabled : modified(a) > modified(b);
+    });
+    return found;
+}
+
 bool inspect_local_plugin_package(const boost::filesystem::path& filepath,
                                   PluginDescriptor&              plugin_descriptor,
                                   bool&                          existing_installation,
@@ -653,6 +713,8 @@ bool inspect_local_plugin_package(const boost::filesystem::path& filepath,
         return fail("Failed to check existing plugin " + final_dir.string() + ": " + ec.message());
 
     existing_installation = final_status.type() != fs::file_not_found && final_status.type() != fs::status_error;
+    if (!existing_installation)
+        existing_installation = !find_legacy_local_wheel_installs(source_path).empty();
 
     return true;
 }
@@ -745,7 +807,7 @@ bool install_plugin(const boost::filesystem::path& filepath,
     }
 
     const fs::path final_dir = is_cloud_install ? plugin_root / cloud_uuid : local_plugin_install_dir(source_path);
-    const fs::path dest_file = final_dir / source_path.filename();
+    const fs::path dest_file = final_dir / (is_cloud_install ? source_path.filename().string() : installed_package_filename(source_path));
 
     // The spelled-out install and backup paths above are the identity used by the descriptor and
     // the error messages; these are the same locations in the form the filesystem calls need.
@@ -779,6 +841,21 @@ bool install_plugin(const boost::filesystem::path& filepath,
                 *install_target_intact = false;
         }
     };
+
+    // Older installs of the same wheel in versioned folders are replaced too. The first is adopted as the
+    // existing installation, so the backup below covers it and a failure restores it (under the new folder
+    // name, where it still loads: its key follows its own file name); the rest are removed once the new
+    // package is committed.
+    std::vector<fs::path> superseded_dirs;
+    if (!is_cloud_install)
+        superseded_dirs = find_legacy_local_wheel_installs(source_path);
+    if (!superseded_dirs.empty() && !fs::exists(io_final_dir, ec)) {
+        fs::rename(extended_path(superseded_dirs.front()), io_final_dir, ec);
+        if (ec)
+            // TRN %1% is a folder path, %2% the system error message.
+            return fail(GUI::format(_u8L("Failed to back up existing plugin %1%: %2%"), superseded_dirs.front().string(), ec.message()));
+        superseded_dirs.erase(superseded_dirs.begin());
+    }
 
     // Backup existing installation if present. The "__" prefix keeps an abandoned backup out of
     // discovery if the process dies or the final cleanup below cannot remove it.
@@ -845,6 +922,12 @@ bool install_plugin(const boost::filesystem::path& filepath,
         fs::remove_all(io_backup_dir, remove_ec);
         if (remove_ec)
             BOOST_LOG_TRIVIAL(warning) << "Failed to remove plugin backup " << backup_dir.string() << ": " << remove_ec.message();
+    }
+    for (const fs::path& superseded : superseded_dirs) {
+        boost::system::error_code remove_ec;
+        fs::remove_all(extended_path(superseded), remove_ec);
+        if (remove_ec)
+            BOOST_LOG_TRIVIAL(warning) << "Failed to remove superseded plugin " << superseded.string() << ": " << remove_ec.message();
     }
 
     BOOST_LOG_TRIVIAL(info) << "Installed plugin " << plugin_descriptor.name << " to " << final_dir.string();
