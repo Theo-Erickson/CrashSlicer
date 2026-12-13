@@ -83,7 +83,13 @@ void apply_entry_metadata(PluginDescriptor& target, const PluginDescriptor& fres
 {
     target.name          = fresh.name;
     target.description   = fresh.description;
+    target.long_description = fresh.long_description;
     target.author        = fresh.author;
+    // A cloud plugin's listing supplies these; a local wheel's own files supply them otherwise.
+    if (!target.is_cloud_plugin()) {
+        target.thumbnail_url = fresh.thumbnail_url;
+        target.changelog     = fresh.changelog;
+    }
     target.version       = fresh.version;
     target.entry_package = fresh.entry_package;
     target.dependencies  = fresh.dependencies;

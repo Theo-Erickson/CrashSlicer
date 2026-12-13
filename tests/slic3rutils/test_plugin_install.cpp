@@ -30,6 +30,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <libslic3r/Zipper.hpp>
@@ -1193,4 +1194,99 @@ TEST_CASE("a plugin root outside the allowed directories is rejected before dele
 
     // Rejection happens before removal, so the outside root is untouched.
     CHECK(fs::is_directory(outside_root));
+}
+
+namespace {
+// Reads the metadata of a wheel whose .dist-info holds the given METADATA headers and body, plus
+// any extra files (thumbnail.svg, changelog.json).
+PluginDescriptor read_presentation_wheel(const std::string& headers,
+                                         const std::string& body,
+                                         const std::vector<std::pair<std::string, std::string>>& files = {})
+{
+    ScopedTemporaryDir dir("wheel-presentation");
+    const fs::path     wheel    = dir.path() / "shown_pkg-1.0-py3-none-any.whl";
+    const std::string  metadata = "Metadata-Version: 2.1\nName: shown_pkg\nVersion: 1.0\nSummary: One line\n" + headers + "\n" + body;
+    const std::string  wheel_file = "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n";
+    const std::string  module     = "VALUE = 1\n";
+    const std::string  info       = "shown_pkg-1.0.dist-info/";
+    {
+        Zipper zipper(wheel.string(), Zipper::NO_COMPRESSION);
+        zipper.add_entry("shown_pkg/__init__.py", module.data(), module.size());
+        zipper.add_entry(info + "METADATA", metadata.data(), metadata.size());
+        zipper.add_entry(info + "WHEEL", wheel_file.data(), wheel_file.size());
+        const std::string record = "shown_pkg/__init__.py,,\n";
+        zipper.add_entry(info + "RECORD", record.data(), record.size());
+        for (const auto& [name, contents] : files)
+            zipper.add_entry(info + name, contents.data(), contents.size());
+        zipper.finalize();
+    }
+    PluginDescriptor descriptor;
+    std::string      error;
+    const bool       read = read_wheel_plugin_metadata(wheel, descriptor, error);
+    INFO("read error: " << error);
+    REQUIRE(read);
+    return descriptor;
+}
+} // namespace
+
+TEST_CASE("a wheel's plain-text METADATA body becomes its long description", "[PluginInstall]")
+{
+    const PluginDescriptor descriptor = read_presentation_wheel("Description-Content-Type: text/plain; charset=UTF-8\n",
+                                                                "Line one.\n\nLine two.\n");
+    CHECK(descriptor.description == "One line");
+    CHECK(descriptor.long_description == "Line one.\n\nLine two.");
+}
+
+TEST_CASE("a wheel's Markdown or untyped METADATA body is not shown", "[PluginInstall]")
+{
+    const std::string headers = GENERATE(std::string("Description-Content-Type: text/markdown\n"), std::string());
+    CHECK(read_presentation_wheel(headers, "# README\n").long_description.empty());
+}
+
+TEST_CASE("a wheel's thumbnail.svg becomes a data URI", "[PluginInstall]")
+{
+    // PHN2Zy8+ is the base64 of <svg/>.
+    CHECK(read_presentation_wheel("", "", {{"thumbnail.svg", "<svg/>"}}).thumbnail_url == "data:image/svg+xml;base64,PHN2Zy8+");
+    // An XML declaration before the root element is allowed.
+    CHECK(read_presentation_wheel("", "", {{"thumbnail.svg", "<?xml version=\"1.0\"?>\n<svg/>"}}).thumbnail_url.rfind("data:image/svg+xml;base64,", 0) == 0);
+}
+
+TEST_CASE("a wheel thumbnail that is not SVG, or is oversized, is refused", "[PluginInstall]")
+{
+    CHECK(read_presentation_wheel("", "", {{"thumbnail.svg", "<html><script/></html>"}}).thumbnail_url.empty());
+    CHECK(read_presentation_wheel("", "", {{"thumbnail.svg", "<svg>" + std::string(256 * 1024, 'x') + "</svg>"}}).thumbnail_url.empty());
+    CHECK(read_presentation_wheel("", "", {{"thumbnail.png", "\x89PNG"}}).thumbnail_url.empty());
+}
+
+TEST_CASE("a wheel's changelog.json is read newest first", "[PluginInstall]")
+{
+    const PluginDescriptor descriptor = read_presentation_wheel(
+        "", "",
+        {{"changelog.json", R"([{"version": "1.0.0", "date": "2026-01-02", "changes": "Older"},
+                                 {"version": "2.0.0", "date": "2026-03-04", "changes": "Newer"}])"}});
+    REQUIRE(descriptor.changelog.size() == 2);
+    CHECK(descriptor.changelog[0].version == "2.0.0");
+    CHECK(descriptor.changelog[0].changelog == "Newer");
+    CHECK(descriptor.changelog[1].version == "1.0.0");
+    CHECK(descriptor.changelog[0].created_time - descriptor.changelog[1].created_time == 61 * 86400);
+}
+
+TEST_CASE("a wheel's changelog.json with wrong types or bad JSON does not refuse the wheel", "[PluginInstall]")
+{
+    const PluginDescriptor typed = read_presentation_wheel(
+        "", "", {{"changelog.json", R"([{"version": 2, "date": 20260102, "changes": "Text"}, "not an entry"])"}});
+    REQUIRE(typed.changelog.size() == 1);
+    CHECK(typed.changelog[0].version.empty());
+    CHECK(typed.changelog[0].created_time == 0);
+    CHECK(typed.changelog[0].changelog == "Text");
+
+    CHECK(read_presentation_wheel("", "", {{"changelog.json", "{ not json"}}).changelog.empty());
+}
+
+TEST_CASE("a wheel without presentation files leaves them empty", "[PluginInstall]")
+{
+    const PluginDescriptor descriptor = read_presentation_wheel("", "");
+    CHECK(descriptor.long_description.empty());
+    CHECK(descriptor.thumbnail_url.empty());
+    CHECK(descriptor.changelog.empty());
 }
