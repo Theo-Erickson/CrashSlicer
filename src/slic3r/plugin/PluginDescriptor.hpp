@@ -54,7 +54,7 @@ struct PluginDescriptor
     std::string plugin_key;                             // OrcaSlicer-generated operational identity
     std::string name;                                   // Display name
     std::string description;                            // Plugin description
-    std::string long_description;                       // A local wheel's METADATA body, shown under the description in the Plugins dialog only.
+    std::string long_description;                       // A local wheel's plain-text METADATA body, shown under the description in the Plugins dialog only.
     std::string author;                                 // Plugin author from manifest, if available
     std::string version;                                // Selected plugin version
     std::string latest_version;                         // Authoritative latest available cloud version.

@@ -1928,7 +1928,7 @@ function RenderDescription(plugin) {
 
   // Descriptions come from the plugin's Python header; a cloud plugin that is not installed yet has
   // no header, so link to OrcaCloud instead.
-  // A local wheel can add a long description (its METADATA body) below the one-line summary.
+  // A local wheel can add a long description (its plain-text METADATA body) below the one-line summary.
   const summary = String(plugin?.description || "").trim();
   const details = String(plugin?.long_description || "").trim();
   const description = [summary === "No description." ? "" : summary, details].filter(Boolean).join("\n\n");
