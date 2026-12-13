@@ -32,8 +32,17 @@ void unload(Plugin& plugin);
 // a 120 s cap. Installs are serialized: plugins' loads and scripts' runs share the folder.
 bool install_packages(const std::vector<std::string>& pkgs, std::string& error);
 
+// The plugin key a local .py/.whl package installs under: a .py's file stem, a wheel's distribution name
+// (its file name up to the first '-'), so every version of a wheel is the same plugin.
+std::string local_plugin_key_for_package(const boost::filesystem::path& source_path);
+
+// The folders of older installs of this wheel made before installed wheels had version-free names, each
+// named after that wheel's own versioned file name: the enabled one first, then newest first. Empty when there
+// are none or the package is not a wheel. Installing the wheel replaces all of them.
+std::vector<boost::filesystem::path> find_legacy_local_wheel_installs(const boost::filesystem::path& source_path);
+
 // Read a local .py/.whl package's metadata without installing it, and report whether a package is
-// already installed under the same directory.
+// already installed under the same directory, or (for a wheel) an older version of it in a legacy folder.
 bool inspect_local_plugin_package(const boost::filesystem::path& filepath,
                                   PluginDescriptor&              plugin_descriptor,
                                   bool&                          existing_installation,

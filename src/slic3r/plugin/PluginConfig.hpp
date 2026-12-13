@@ -37,6 +37,8 @@ public:
     bool                                 contains(const PluginCapabilityId& id) const;
     bool                                 upsert(CapabilityConfigEntry entry);
     bool                                 erase(const PluginCapabilityId& id);
+    // Moves every entry of from_key to to_key, unless to_key already has that capability. True if any moved.
+    bool                                 rename_plugin_key(const std::string& from_key, const std::string& to_key);
     // Drops every entry whose (type, name) is not in `referenced`, e.g. capabilities a preset's
     // plugin-backed options no longer name. Returns true if anything was removed.
     bool                                 prune_unreferenced(const std::set<std::pair<PluginCapabilityType, std::string>>& referenced);
@@ -103,6 +105,8 @@ public:
 
     bool store_capability_config(const PluginCapabilityId& id, const nlohmann::json& config);
     bool erase_capability_config(const PluginCapabilityId& id);
+    // Re-keys a plugin's saved capability configs, as when a package is reinstalled under a new key.
+    bool rename_plugin_key(const std::string& from_key, const std::string& to_key);
 
     std::optional<CapabilityConfigEntry> get_config(const PluginCapabilityId& id) const;
     bool has_config(const PluginCapabilityId& id) const;

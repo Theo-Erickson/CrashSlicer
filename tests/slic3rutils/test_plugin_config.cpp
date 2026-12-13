@@ -265,3 +265,33 @@ TEST_CASE("PluginConfig preserves unknown keys inside cap_config", "[PluginConfi
     reloaded.load();
     CHECK(reloaded.get_config(id)->config == nested);
 }
+
+TEST_CASE("PluginConfig moves a plugin's capability configs to a new plugin key", "[PluginConfig]")
+{
+    ScopedDataDir data_dir_guard("plugin-config-rename-key");
+
+    PluginConfig config;
+    const PluginCapabilityId old_a = capability_id(PluginCapabilityType::Script, "cap_a", "demo-1.0-py3-none-any");
+    const PluginCapabilityId old_b = capability_id(PluginCapabilityType::Script, "cap_b", "demo-1.0-py3-none-any");
+    const PluginCapabilityId new_b = capability_id(PluginCapabilityType::Script, "cap_b", "demo");
+    const PluginCapabilityId other = capability_id(PluginCapabilityType::Script, "cap_a", "other");
+    REQUIRE(config.store_capability_config(old_a, json{{"speed", 5}}));
+    REQUIRE(config.store_capability_config(old_b, json{{"speed", 6}}));
+    REQUIRE(config.store_capability_config(new_b, json{{"speed", 7}}));
+    REQUIRE(config.store_capability_config(other, json{{"speed", 8}}));
+
+    REQUIRE(config.rename_plugin_key("demo-1.0-py3-none-any", "demo"));
+
+    // The old key's entries move, but a capability the new key already configured keeps its own config.
+    CHECK_FALSE(config.has_config(old_a));
+    CHECK_FALSE(config.has_config(old_b));
+    CHECK(config.get_config(capability_id(PluginCapabilityType::Script, "cap_a", "demo"))->config == json{{"speed", 5}});
+    CHECK(config.get_config(new_b)->config == json{{"speed", 7}});
+    CHECK(config.get_config(other)->config == json{{"speed", 8}});
+
+    // The move is saved.
+    PluginConfig reloaded;
+    reloaded.load();
+    CHECK(reloaded.get_config(capability_id(PluginCapabilityType::Script, "cap_a", "demo"))->config == json{{"speed", 5}});
+    CHECK_FALSE(reloaded.has_config(old_a));
+}

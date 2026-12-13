@@ -82,6 +82,20 @@ bool has_wheel_extension(const boost::filesystem::path& path)
     return ext == ".whl";
 }
 
+std::string wheel_distribution_name(const std::string& wheel_filename)
+{
+    std::string stem = wheel_filename;
+    if (has_wheel_extension(boost::filesystem::path(stem)))
+        stem.resize(stem.size() - 4);
+    stem = stem.substr(0, stem.find('-'));
+
+    std::string result;
+    result.reserve(stem.size());
+    for (unsigned char ch : stem)
+        result += (ch == '.' || ch == '_') ? '_' : static_cast<char>(std::tolower(ch));
+    return result;
+}
+
 std::mutex& install_state_mutex()
 {
     // Function-local static: safe to use from any writer regardless of static initialization order.
