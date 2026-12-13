@@ -1928,8 +1928,11 @@ function RenderDescription(plugin) {
 
   // Descriptions come from the plugin's Python header; a cloud plugin that is not installed yet has
   // no header, so link to OrcaCloud instead.
-  const description = String(plugin?.description || "").trim();
-  if (description && description !== "No description.") {
+  // A local wheel can add a long description (its METADATA body) below the one-line summary.
+  const summary = String(plugin?.description || "").trim();
+  const details = String(plugin?.long_description || "").trim();
+  const description = [summary === "No description." ? "" : summary, details].filter(Boolean).join("\n\n");
+  if (description) {
     node.textContent = description;
     return;
   }

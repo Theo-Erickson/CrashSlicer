@@ -123,6 +123,7 @@ struct PluginDialogItem
     std::string plugin_id;
     std::string display_name;
     std::string description;
+    std::string long_description;
     std::string author;
     std::string version;
     std::string installed_version;
@@ -198,6 +199,7 @@ nlohmann::json build_plugin_payload_item(const PluginDialogItem& dialog_item)
     payload_item["plugin_id"]   = dialog_item.plugin_id;
     payload_item["name"]        = dialog_item.display_name;
     payload_item["description"] = dialog_item.description;
+    payload_item["long_description"] = dialog_item.long_description;
     payload_item["author"]      = dialog_item.author;
     payload_item["version"]     = dialog_item.version;
     payload_item["type"]        = dialog_item.type_label;
@@ -314,6 +316,7 @@ PluginDialogItem build_plugin_dialog_item(const PluginDescriptor& descriptor)
     item.description  = !descriptor.is_metadata_valid() && descriptor.has_error() ?
                             descriptor.normalized_error() :
                             (descriptor.description.empty() ? _u8L("No description.") : descriptor.description);
+    item.long_description = descriptor.long_description;
     item.author       = descriptor.author;
     item.version      = descriptor.version;
     item.installed_version = Ops::installed_plugin_version(descriptor);

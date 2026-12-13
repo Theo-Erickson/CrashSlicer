@@ -14,6 +14,8 @@
 #include <boost/log/trivial.hpp>
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/trim.hpp>
+#include <boost/beast/core/detail/base64.hpp>
 #include <boost/nowide/convert.hpp>
 #include <boost/nowide/cstdio.hpp>
 #include <boost/nowide/fstream.hpp>
@@ -1440,10 +1442,56 @@ struct WheelPrologue
     std::string              name;
     std::string              version;
     std::string              summary;
+    std::string              description; // METADATA body: the core metadata's long Description
     std::string              author;
     std::string              import_name;
     std::vector<std::string> requires_dist;
 };
+
+// The METADATA body after the blank line that ends the headers.
+std::string metadata_body(const std::string& content)
+{
+    const size_t lf   = content.find("\n\n");
+    const size_t crlf = content.find("\r\n\r\n");
+    const size_t end  = std::min(lf, crlf);
+    if (end == std::string::npos)
+        return {};
+    return boost::algorithm::trim_copy(content.substr(end + (end == crlf ? 4 : 2)));
+}
+
+// The optional files a local wheel's .dist-info can carry for the Plugins dialog, as a cloud listing
+// supplies them: thumbnail.svg or thumbnail.png, and changelog.json, an array of
+// {"version", "changelog", "created_time" (Unix seconds)}.
+void read_wheel_presentation(WheelPrologue& wheel, PluginDescriptor& descriptor)
+{
+    std::string data, missing;
+    for (const char* name : {"thumbnail.svg", "thumbnail.png"}) {
+        if (!read_zip_text_file(wheel.reader.archive, (wheel.dist_info_dir + name).c_str(), data, missing))
+            continue;
+        namespace b64 = boost::beast::detail::base64;
+        std::string encoded(b64::encoded_size(data.size()), '\0');
+        encoded.resize(b64::encode(encoded.data(), data.data(), data.size()));
+        descriptor.thumbnail_url = std::string("data:image/") + (boost::algorithm::ends_with(name, ".svg") ? "svg+xml" : "png") +
+                                   ";base64," + encoded;
+        break;
+    }
+
+    if (read_zip_text_file(wheel.reader.archive, (wheel.dist_info_dir + "changelog.json").c_str(), data, missing)) {
+        const nlohmann::json entries = nlohmann::json::parse(data, nullptr, /*allow_exceptions=*/false);
+        if (entries.is_array()) {
+            for (const nlohmann::json& entry : entries) {
+                if (!entry.is_object())
+                    continue;
+                PluginChangelog item;
+                item.version      = entry.value("version", std::string());
+                item.changelog    = entry.value("changelog", std::string());
+                item.created_time = entry.value("created_time", 0LL);
+                descriptor.changelog.push_back(std::move(item));
+            }
+            sort_plugin_changelog(descriptor.changelog);
+        }
+    }
+}
 
 // Open the wheel, locate its single .dist-info directory, and read METADATA and WHEEL.
 bool read_wheel_prologue(const boost::filesystem::path& whl_path, WheelPrologue& out, std::string& error)
@@ -1468,6 +1516,7 @@ bool read_wheel_prologue(const boost::filesystem::path& whl_path, WheelPrologue&
     std::string metadata_content;
     if (!read_zip_text_file(out.reader.archive, (out.dist_info_dir + "METADATA").c_str(), metadata_content, error))
         return false;
+    out.description = metadata_body(metadata_content);
 
     std::string requires_python;
     std::string meta_error;
@@ -1596,7 +1645,9 @@ bool read_wheel_plugin_metadata(const boost::filesystem::path& whl_path, PluginD
     descriptor.name       = sanitize_plugin_name(wheel.name);
     descriptor.version    = wheel.version;
     descriptor.description = wheel.summary;
+    descriptor.long_description = wheel.description;
     descriptor.author     = wheel.author;
+    read_wheel_presentation(wheel, descriptor);
 
     return true;
 }
