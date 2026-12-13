@@ -22,6 +22,7 @@
 #include "LinuxDisplayBackend.hpp"
 #endif
 #include "wxExtensions.hpp"
+#include "ActionRegistry.hpp"
 #include "Plater.hpp"
 #include "MainFrame.hpp"
 #include "SyntheticInput.hpp"
@@ -32,6 +33,8 @@
 #include "PartPlate.hpp"
 
 #include <boost/log/trivial.hpp>
+#include <nlohmann/json.hpp>
+#include <string>
 #include "libslic3r/AppConfig.hpp"
 
 #ifdef __WXGTK__
@@ -53,6 +56,7 @@ enum CUSTOM_ID
     ID_TITLE,
     ID_MODEL_STORE,
     ID_CALIB,
+    ID_PLUGINS,
     ID_TOOL_BAR = 3200,
     ID_AMS_NOTEBOOK,
 };
@@ -342,6 +346,10 @@ void BBLTopbar::Init(wxFrame* parent)
     title_item->SetProportion(1); 
 
     this->AddSpacer(FromDIP(25));
+
+    // CrashSlicer: the plugins' actions (a script such as SCAD Workbench's "Open" opens its panel), one click away.
+    m_plugins_item = this->AddTool(ID_PLUGINS, _L("Plugins"), create_scaled_bitmap("topbar_plugins", nullptr, TOPBAR_ICON_SIZE));
+    this->AddSpacer(FromDIP(25));
     //this->AddStretchSpacer(1);
 
     //this->EnableTool(m_publish_item->GetId(), false);
@@ -389,6 +397,7 @@ void BBLTopbar::Init(wxFrame* parent)
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnFileToolItem, this, ID_TOP_FILE_MENU);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnDropdownToolItem, this, ID_TOP_DROPDOWN_MENU);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnCalibToolItem, this, ID_CALIB);
+    this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnPluginsToolItem, this, ID_PLUGINS);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnIconize, this, wxID_ICONIZE_FRAME);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnFullScreen, this, wxID_MAXIMIZE_FRAME);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnCloseFrame, this, wxID_CLOSE_FRAME);
@@ -567,6 +576,9 @@ void BBLTopbar::Rescale() {
     item->SetBitmap(create_scaled_bitmap("calib_sf", this, TOPBAR_ICON_SIZE));
     item->SetDisabledBitmap(create_scaled_bitmap("calib_sf_inactive", this, TOPBAR_ICON_SIZE));
 
+    item = this->FindTool(ID_PLUGINS);
+    item->SetBitmap(create_scaled_bitmap("topbar_plugins", this, TOPBAR_ICON_SIZE));
+
     if (m_title_ctrl)
         m_title_ctrl->SetTitle(m_titleText);
 
@@ -695,6 +707,45 @@ void BBLTopbar::OnCalibToolItem(wxAuiToolBarEvent &evt)
     }
 
     // make sure the button is "un-stuck"
+    tb->SetToolSticky(evt.GetId(), false);
+}
+
+void BBLTopbar::OnPluginsToolItem(wxAuiToolBarEvent& evt)
+{
+    wxAuiToolBar* tb = static_cast<wxAuiToolBar*>(evt.GetEventObject());
+    tb->SetToolSticky(evt.GetId(), true);
+
+    // Built when opened, so it lists the actions of the plugins loaded now. Each plugin's actions sit under its
+    // name; Manage plugins opens the Plugins dialog.
+    ActionRegistry::Query query;
+    query.text  = "plugin_script_action";
+    query.limit = 200;
+    const nlohmann::json actions = wxGetApp().action_registry().describe(query)["items"];
+
+    wxMenu      menu;
+    std::string section;
+    for (const nlohmann::json& action : actions) {
+        if (action.value("kind", "") != "plugin")
+            continue;
+        if (action.value("section", "") != section) {
+            if (!section.empty())
+                menu.AppendSeparator();
+            section = action.value("section", "");
+            menu.Append(wxID_ANY, from_u8(section))->Enable(false);
+        }
+        const std::string id = action.value("id", "");
+        append_menu_item(&menu, wxID_ANY, from_u8(action.value("title", "")), "",
+                         [id](wxCommandEvent&) { wxGetApp().action_registry().run(id); }, "", nullptr);
+    }
+    if (menu.GetMenuItemCount() == 0)
+        menu.Append(wxID_ANY, _L("No plugin has an action to run"))->Enable(false);
+    menu.AppendSeparator();
+    append_menu_item(&menu, wxID_ANY, _L("Manage plugins..."), "", [](wxCommandEvent&) { wxGetApp().open_plugins_dialog(); },
+                     "", nullptr);
+
+    const wxRect rect = this->GetToolRect(ID_PLUGINS);
+    popup_menu(*GetParent(), menu, wxPoint(rect.GetLeft(), this->GetSize().GetHeight() - 2));
+
     tb->SetToolSticky(evt.GetId(), false);
 }
 

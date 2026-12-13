@@ -3250,6 +3250,56 @@ void GUI_App::init_plugin_gui_wiring()
     PluginPrinterAssets::instance().initial_sweep();
 }
 
+// CrashSlicer ships some plugins as wheels in resources/plugins. One is installed the first time the app sees it
+// and again when a newer version ships, as long as it is still installed: the [bundled_plugins] section of the
+// app config records the version installed, so a plugin the person uninstalled stays uninstalled, and a newer
+// copy the person installed themselves is not replaced by an older bundled one. A failure is logged and left
+// for the next start.
+static void install_bundled_plugins(AppConfig& config)
+{
+    namespace fs = boost::filesystem;
+    const fs::path            dir = fs::path(resources_dir()) / "plugins";
+    boost::system::error_code ec;
+    if (!fs::is_directory(dir, ec))
+        return;
+
+    PluginManager& manager   = PluginManager::instance();
+    bool           installed = false;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path package = it->path();
+        if (package.extension() != ".whl")
+            continue;
+        PluginDescriptor bundled;
+        bool             existing = false;
+        std::string      error;
+        if (!manager.inspect_local_plugin_package(package, bundled, existing, error)) {
+            BOOST_LOG_TRIVIAL(warning) << "Bundled plugin " << package.filename().string() << " is unreadable: " << error;
+            continue;
+        }
+        const std::string key      = bundled.plugin_key.empty() ? package.stem().string() : bundled.plugin_key;
+        const std::string recorded = config.get("bundled_plugins", key);
+        PluginDescriptor  current;
+        const bool        present  = existing || manager.try_get_plugin_descriptor(key, current);
+        if (!recorded.empty() && !present)
+            continue; // uninstalled by the person
+        const auto newer = [](const std::string& a, const std::string& b) {
+            const auto va = Semver::parse(a), vb = Semver::parse(b);
+            return va && (!vb || *va > *vb);
+        };
+        if (present && !newer(bundled.version, current.version.empty() ? recorded : current.version))
+            continue; // the same or a newer version is installed
+        if (!manager.install_plugin(package, bundled, error)) {
+            BOOST_LOG_TRIVIAL(error) << "Installing bundled plugin " << package.filename().string() << " failed: " << error;
+            continue;
+        }
+        BOOST_LOG_TRIVIAL(info) << "Installed bundled plugin " << key << " " << bundled.version;
+        config.set("bundled_plugins", key, bundled.version);
+        installed = true;
+    }
+    if (installed)
+        manager.rescan_plugins();
+}
+
 bool GUI_App::on_init_inner()
 {
     wxLog::SetActiveTarget(new wxBoostLog());
@@ -3761,6 +3811,7 @@ bool GUI_App::on_init_inner()
     }
 
     plugin_mgr.discover_plugins(false, true);
+    install_bundled_plugins(*app_config);
 
     init_plugin_gui_wiring();
 
