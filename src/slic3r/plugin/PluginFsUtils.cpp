@@ -14,6 +14,10 @@
 #include <boost/log/trivial.hpp>
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/trim.hpp>
+#include <boost/beast/core/detail/base64.hpp>
+#include <boost/date_time/gregorian/greg_date.hpp>
+#include <boost/date_time/gregorian/parsers.hpp>
 #include <boost/nowide/convert.hpp>
 #include <boost/nowide/cstdio.hpp>
 #include <boost/nowide/fstream.hpp>
@@ -1440,10 +1444,97 @@ struct WheelPrologue
     std::string              name;
     std::string              version;
     std::string              summary;
+    std::string              description; // METADATA body, when its Description-Content-Type is text/plain
     std::string              author;
     std::string              import_name;
     std::vector<std::string> requires_dist;
 };
+
+// The METADATA body after the blank line that ends the headers, when its Description-Content-Type is
+// text/plain. The dialog shows the text as it is, and the body of most wheels is a Markdown or
+// reStructuredText README (core metadata's default type), which would show as raw markup.
+std::string metadata_plain_text_body(const std::string& content)
+{
+    const size_t lf   = content.find("\n\n");
+    const size_t crlf = content.find("\r\n\r\n");
+    const size_t end  = std::min(lf, crlf);
+    if (end == std::string::npos)
+        return {};
+
+    std::istringstream headers(content.substr(0, end));
+    bool               plain_text = false;
+    for (std::string line; std::getline(headers, line);) {
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos || !boost::algorithm::iequals(line.substr(0, colon), "Description-Content-Type"))
+            continue;
+        const std::string type = boost::algorithm::trim_copy(line.substr(colon + 1, line.find(';') - colon - 1));
+        plain_text             = boost::algorithm::iequals(type, "text/plain");
+    }
+    return plain_text ? boost::algorithm::trim_copy(content.substr(end + (end == crlf ? 4 : 2))) : std::string();
+}
+
+// A wheel's thumbnail.svg as the data: URI the Plugins dialog shows in an <img>, where an SVG runs no
+// script and loads nothing external. The wheel is read before the plugin is activated, so the file
+// must be SVG of at most 256 KiB, as for a .py plugin's header thumbnail.
+std::string wheel_thumbnail_uri(const std::string& file)
+{
+    constexpr size_t max_size = 256 * 1024;
+    std::string      svg      = boost::algorithm::trim_left_copy(file);
+    if (boost::algorithm::starts_with(svg, "<?xml")) {
+        const size_t prolog_end = svg.find("?>");
+        svg                     = prolog_end == std::string::npos ? std::string() : boost::algorithm::trim_left_copy(svg.substr(prolog_end + 2));
+    }
+    if (!boost::algorithm::starts_with(svg, "<svg") || file.size() > max_size) {
+        BOOST_LOG_TRIVIAL(warning) << "Ignoring wheel plugin thumbnail: expected SVG of at most " << max_size << " bytes";
+        return {};
+    }
+    namespace b64 = boost::beast::detail::base64;
+    std::string encoded(b64::encoded_size(file.size()), '\0');
+    encoded.resize(b64::encode(encoded.data(), file.data(), file.size()));
+    return "data:image/svg+xml;base64," + encoded;
+}
+
+// A YYYY-MM-DD date as UTC seconds, or 0, which the dialog shows as "-", when it is not a date.
+long long changelog_date_time(const std::string& date)
+{
+    try {
+        const boost::gregorian::date day = boost::gregorian::from_simple_string(date);
+        return (day - boost::gregorian::date(1970, 1, 1)).days() * 86400LL;
+    } catch (const std::exception&) {
+        return 0;
+    }
+}
+
+// The optional files a local wheel's .dist-info can carry for the Plugins dialog, which a cloud
+// plugin's listing supplies otherwise: thumbnail.svg, and changelog.json, an array of
+// {"version", "date" (YYYY-MM-DD), "changes"} as a .py plugin's header changelog has them. A value
+// of the wrong type is ignored rather than refusing the wheel.
+void read_wheel_presentation(WheelPrologue& wheel, PluginDescriptor& descriptor)
+{
+    std::string data, missing;
+    if (read_zip_text_file(wheel.reader.archive, (wheel.dist_info_dir + "thumbnail.svg").c_str(), data, missing))
+        descriptor.thumbnail_url = wheel_thumbnail_uri(data);
+
+    if (!read_zip_text_file(wheel.reader.archive, (wheel.dist_info_dir + "changelog.json").c_str(), data, missing))
+        return;
+    const nlohmann::json entries = nlohmann::json::parse(data, nullptr, /*allow_exceptions=*/false);
+    if (!entries.is_array())
+        return;
+    const auto text = [](const nlohmann::json& entry, const char* key) {
+        const auto it = entry.find(key);
+        return it != entry.end() && it->is_string() ? it->get<std::string>() : std::string();
+    };
+    for (const nlohmann::json& entry : entries) {
+        if (!entry.is_object())
+            continue;
+        PluginChangelog item;
+        item.version      = text(entry, "version");
+        item.changelog    = text(entry, "changes");
+        item.created_time = changelog_date_time(text(entry, "date"));
+        descriptor.changelog.push_back(std::move(item));
+    }
+    sort_plugin_changelog(descriptor.changelog);
+}
 
 // Open the wheel, locate its single .dist-info directory, and read METADATA and WHEEL.
 bool read_wheel_prologue(const boost::filesystem::path& whl_path, WheelPrologue& out, std::string& error)
@@ -1468,6 +1559,7 @@ bool read_wheel_prologue(const boost::filesystem::path& whl_path, WheelPrologue&
     std::string metadata_content;
     if (!read_zip_text_file(out.reader.archive, (out.dist_info_dir + "METADATA").c_str(), metadata_content, error))
         return false;
+    out.description = metadata_plain_text_body(metadata_content);
 
     std::string requires_python;
     std::string meta_error;
@@ -1596,7 +1688,9 @@ bool read_wheel_plugin_metadata(const boost::filesystem::path& whl_path, PluginD
     descriptor.name       = sanitize_plugin_name(wheel.name);
     descriptor.version    = wheel.version;
     descriptor.description = wheel.summary;
+    descriptor.long_description = wheel.description;
     descriptor.author     = wheel.author;
+    read_wheel_presentation(wheel, descriptor);
 
     return true;
 }
