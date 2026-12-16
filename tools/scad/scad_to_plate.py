@@ -42,6 +42,20 @@ PARTS_DIR = os.path.join(SCAD_DIR, "parts")
 OUT_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.cache"), "OrcaSlicer-scad")
 
 
+def library_parts():
+    """The library's parts, {name: (category folder, file)}. The plugin keeps each category in a folder of
+    parts/ (helpers, named `_*`, stay at the top); a name is a part's file name, whatever its folder."""
+    found = {}
+    for folder in [""] + sorted(os.listdir(PARTS_DIR)) if os.path.isdir(PARTS_DIR) else []:
+        path = os.path.join(PARTS_DIR, folder)
+        if folder.startswith(("_", ".")) or not os.path.isdir(path):
+            continue
+        for f in sorted(os.listdir(path)):
+            if f.endswith(".scad") and not f.startswith("_") and f[:-5] not in found:
+                found[f[:-5]] = (folder, os.path.join(path, f))
+    return found
+
+
 def find_openscad(explicit):
     if explicit:
         return explicit
@@ -203,25 +217,25 @@ def main():
     args = ap.parse_args()
 
     if args.list_parts:
-        for f in sorted(os.listdir(PARTS_DIR)):
-            if f.endswith(".scad") and not f.startswith("_"):
-                with open(os.path.join(PARTS_DIR, f), encoding="utf-8") as fh:
-                    first = fh.readline().lstrip("/ ").strip()
-                print(f"{f[:-5]:<16} {first}")
+        for part, (category, path) in library_parts().items():
+            with open(path, encoding="utf-8") as fh:
+                first = fh.readline().lstrip("/ ").strip()
+            print(f"{category or 'other':<14} {part:<22} {first}")
         return
     if not args.scad:
         ap.error("give a .scad file or a part name")
 
     scad = args.scad
-    if not os.path.isfile(scad) and os.path.isfile(os.path.join(PARTS_DIR, scad + ".scad")):
-        scad = os.path.join(PARTS_DIR, scad + ".scad")
+    parts = library_parts()
+    if not os.path.isfile(scad) and scad in parts:
+        scad = parts[scad][1]
     scad = os.path.abspath(scad)
     name = args.name or os.path.splitext(os.path.basename(scad))[0]
     os.makedirs(OUT_DIR, exist_ok=True)
     out = os.path.join(OUT_DIR, name + ".stl")
 
     orca = None if args.render_only else connect(args)
-    library_part = os.path.dirname(scad) == os.path.abspath(PARTS_DIR)
+    library_part = any(os.path.abspath(path) == scad for _, path in parts.values())
     with open(scad, encoding="utf-8") as f:
         source = f.read()
     if orca and not (args.no_workbench or args.no_machine or own_includes(source)):

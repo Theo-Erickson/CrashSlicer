@@ -36,7 +36,8 @@ python tools/scad/scad_to_plate.py <file.scad | part name> [-D var=value ...] [-
 - A new object is followed by an Arrange of the current plate (`--no-arrange` to skip it). `--new` adds a
   copy instead of reloading. `--render-only` makes the STL without touching the slicer.
 - `--list-parts` lists the parametric parts in the SCAD Workbench repository's `scad_workbench/scad/parts/`
-  (a `scad-workbench` checkout beside this repository, or the one `SCAD_WORKBENCH_DIR` names). Start from one when it fits the
+  (a `scad-workbench` checkout beside this repository, or the one `SCAD_WORKBENCH_DIR` names).
+  They are listed by category (fasteners, brackets, mechanisms...); a part is named by its file name alone. Start from one when it fits the
   request: `python tools/scad/scad_to_plate.py hinge -D length=60 -D knuckles=7`.
 
 ## With the SCAD Workbench plugin
@@ -52,7 +53,7 @@ Without Python on the side, an agent can call the same API through the MCP tools
 `plugin_script_action:Open SCAD Workbench:<plugin key>` (`action_list` has it), find the panel's webview ref in
 `widget_list`, and call `webview_run_javascript` with `target` set to it:
 
-- `scadWorkbench.parts()`: the library, `[{id, title, description, mine}]`: the built-in parts, then the
+- `scadWorkbench.parts()`: the library, `[{id, title, description, mine, category, category_title}]`: the built-in parts, then the
   person's own (`mine: true`, ids `my:<name>`), which `describe` and `render` take like any other.
 - `scadWorkbench.describe(part)`: returns a request id; its result has `params` (name, value, type, range,
   group) and `source`.
