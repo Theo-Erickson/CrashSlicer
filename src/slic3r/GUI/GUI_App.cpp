@@ -949,6 +949,9 @@ std::vector<std::string> GUI_App::split_str(std::string src, std::string separat
     return result;
 }
 
+// The bundled plugins on_init_inner() installed turned off, for post_init() to tell the person about.
+static std::vector<std::string> s_bundled_plugins_added_off;
+
 void GUI_App::post_init()
 {
     assert(initialized());
@@ -1113,6 +1116,27 @@ void GUI_App::post_init()
 
     // BBS: to be checked
 #if 1
+    // Tell the person about each plugin that came with the app and was just installed turned off. Queued after the
+    // restore-project event above, whose new project clears every notification.
+    if (!s_bundled_plugins_added_off.empty()) {
+        CallAfter([this, names = std::move(s_bundled_plugins_added_off)]() {
+            if (plater_ == nullptr)
+                return;
+            for (const std::string& name : names)
+                plater_->get_notification_manager()->push_notification(
+                    NotificationType::CustomNotification, NotificationManager::NotificationLevel::ImportantNotificationLevel,
+                    // TRN %1% is a plugin's name. The link after this text opens the Plugins dialog.
+                    format(_u8L("The %1% plugin comes with this version and is turned off. Turn it on in the Plugins "
+                                "dialog to use it: it then asks for the permissions it needs."),
+                           name),
+                    _u8L("Open Plugins"), [](wxEvtHandler*) {
+                        wxGetApp().open_plugins_dialog();
+                        return true;
+                    });
+        });
+        s_bundled_plugins_added_off.clear();
+    }
+
     // show "Did you know" notification
     if (app_config->get("show_hints") == "true" && !is_gcode_viewer()) {
         plater_->get_notification_manager()->push_hint_notification(false);
@@ -3832,7 +3856,7 @@ bool GUI_App::on_init_inner()
     }
 
     plugin_mgr.discover_plugins(false, true);
-    const std::vector<std::string> bundled_plugins_added_off = install_bundled_plugins(*app_config);
+    s_bundled_plugins_added_off = install_bundled_plugins(*app_config);
 
     init_plugin_gui_wiring();
 
@@ -4011,25 +4035,6 @@ bool GUI_App::on_init_inner()
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
     animated_splash.reset();
     BOOST_LOG_TRIVIAL(info) << "main frame firstly shown";
-
-    // Tell the person about each plugin that came with the app and was just installed turned off.
-    if (!bundled_plugins_added_off.empty()) {
-        CallAfter([this, names = bundled_plugins_added_off]() {
-            if (plater_ == nullptr)
-                return;
-            for (const std::string& name : names)
-                plater_->get_notification_manager()->push_notification(
-                    NotificationType::CustomNotification, NotificationManager::NotificationLevel::ImportantNotificationLevel,
-                    // TRN %1% is a plugin's name. The link after this text opens the Plugins dialog.
-                    format(_u8L("The %1% plugin comes with this version and is turned off. Turn it on in the Plugins "
-                                "dialog to use it: it then asks for the permissions it needs."),
-                           name),
-                    _u8L("Open Plugins"), [](wxEvtHandler*) {
-                        wxGetApp().open_plugins_dialog();
-                        return true;
-                    });
-        });
-    }
 
 //#if BBL_HAS_FIRST_PAGE
     //BBS: set tp3DEditor firstly
