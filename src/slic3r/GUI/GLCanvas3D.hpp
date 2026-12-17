@@ -104,6 +104,7 @@ namespace GUI {
 
 class Bed3D;
 class PartPlateList;
+class PathPreviewPlayer;
 #ifdef SLIC3R_CAD
 class DesignSketchTool;   // Design tab: interactive 2D sketch tool
 #endif
@@ -881,6 +882,8 @@ private:
 
     GLVolumeCollection m_volumes;
     GCodeViewer m_gcode_viewer;
+    // The play button beside the moves slider, and the toolpath playback it runs.
+    std::unique_ptr<PathPreviewPlayer> m_path_preview_player;
 
     RenderTimer m_render_timer;
 
@@ -1342,6 +1345,10 @@ public:
     bool  is_collapse_toolbar_on_left() const;
     float get_collapse_toolbar_width() const;
     float get_collapse_toolbar_height() const;
+    // What the corner takes at the left edge of the canvas: the 3D navigator, or else the canvas toolbar.
+    float get_canvas_corner_height() const;
+    // What the one layer mode and preview menu buttons take at the bottom-right corner of the sliced preview.
+    float get_preview_toolbar_height() const;
     // Right edge, in canvas pixels, of the bottom-left corner the 3D navigator and the round
     // canvas buttons own. An overlay along the bottom edge starts past it.
     float get_canvas_toolbar_right() const;
@@ -1471,6 +1478,8 @@ public:
     void set_shells_on_previewing(bool is_preview) { m_gcode_viewer.set_shells_on_preview(is_preview); }
 
     //BBS: add only gcode mode
+    // Stops toolpath playback and hides its timeline. Call it when the user leaves the Preview.
+    void stop_path_preview();
     void load_gcode_preview(const GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors,
         const std::vector<std::string>& str_color_print_colors, bool only_gcode);
     void set_gcode_view_type(libvgcode::EViewType type) { return m_gcode_viewer.set_view_type(type); }
@@ -1833,6 +1842,7 @@ private:
     void _render_assemble_view_toolbar() const;
     void _render_return_toolbar() const;
     void _render_canvas_toolbar();
+    void _render_preview_toolbar();
     void _render_section_view_panel(const ImVec2& bottom_left);
     void _render_separator_toolbar_right() const;
     void _render_separator_toolbar_left() const;
