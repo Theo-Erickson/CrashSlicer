@@ -1116,10 +1116,11 @@ void GUI_App::post_init()
 
     // BBS: to be checked
 #if 1
-    // Tell the person about each plugin that came with the app and was just installed turned off. Queued after the
-    // restore-project event above, whose new project clears every notification.
+    // Tell the person about each plugin that came with the app and was just installed turned off. Queued on the
+    // plater, after the restore-project event above, whose new project clears every notification: one handler
+    // runs its queued events in order, the app and the plater do not.
     if (!s_bundled_plugins_added_off.empty()) {
-        CallAfter([this, names = std::move(s_bundled_plugins_added_off)]() {
+        plater_->CallAfter([this, names = std::move(s_bundled_plugins_added_off)]() {
             if (plater_ == nullptr)
                 return;
             for (const std::string& name : names)
