@@ -3260,16 +3260,21 @@ void GUI_App::init_plugin_gui_wiring()
 // app config records the version installed, so a plugin the person uninstalled stays uninstalled, and a newer
 // copy the person installed themselves is not replaced by an older bundled one. A failure is logged and left
 // for the next start.
-static void install_bundled_plugins(AppConfig& config)
+// A plugin installed for the first time is left turned off, so its permission request does not meet a person who
+// never asked for it; its display name is returned so the person can be told it is there. An update keeps the
+// installed plugin's on or off state.
+static std::vector<std::string> install_bundled_plugins(AppConfig& config)
 {
     namespace fs = boost::filesystem;
+    std::vector<std::string>  added_off;
     const fs::path            dir = fs::path(resources_dir()) / "plugins";
     boost::system::error_code ec;
     if (!fs::is_directory(dir, ec))
-        return;
+        return added_off;
 
-    PluginManager& manager   = PluginManager::instance();
-    bool           installed = false;
+    PluginManager&           manager   = PluginManager::instance();
+    bool                     installed = false;
+    std::vector<std::string> first_installs;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
         const fs::path package = it->path();
         if (package.extension() != ".whl")
@@ -3300,9 +3305,20 @@ static void install_bundled_plugins(AppConfig& config)
         BOOST_LOG_TRIVIAL(info) << "Installed bundled plugin " << key << " " << bundled.version;
         config.set("bundled_plugins", key, bundled.version);
         installed = true;
+        if (!present)
+            first_installs.push_back(key);
     }
     if (installed)
         manager.rescan_plugins();
+    for (const std::string& key : first_installs) {
+        manager.mark_plugin_install_state_disabled(key);
+        PluginDescriptor descriptor;
+        if (manager.try_get_plugin_descriptor(key, descriptor) && !descriptor.enabled)
+            added_off.push_back(descriptor.name.empty() ? key : descriptor.name);
+        else
+            BOOST_LOG_TRIVIAL(warning) << "Bundled plugin " << key << " could not be left turned off";
+    }
+    return added_off;
 }
 
 bool GUI_App::on_init_inner()
@@ -3816,7 +3832,7 @@ bool GUI_App::on_init_inner()
     }
 
     plugin_mgr.discover_plugins(false, true);
-    install_bundled_plugins(*app_config);
+    const std::vector<std::string> bundled_plugins_added_off = install_bundled_plugins(*app_config);
 
     init_plugin_gui_wiring();
 
@@ -3995,6 +4011,25 @@ bool GUI_App::on_init_inner()
     if (scrn) { scrn->SetText(_L("Showing main window") + dots, 100); scrn->Destroy(); scrn = nullptr; }
     animated_splash.reset();
     BOOST_LOG_TRIVIAL(info) << "main frame firstly shown";
+
+    // Tell the person about each plugin that came with the app and was just installed turned off.
+    if (!bundled_plugins_added_off.empty()) {
+        CallAfter([this, names = bundled_plugins_added_off]() {
+            if (plater_ == nullptr)
+                return;
+            for (const std::string& name : names)
+                plater_->get_notification_manager()->push_notification(
+                    NotificationType::CustomNotification, NotificationManager::NotificationLevel::ImportantNotificationLevel,
+                    // TRN %1% is a plugin's name. The link after this text opens the Plugins dialog.
+                    format(_u8L("The %1% plugin comes with this version and is turned off. Turn it on in the Plugins "
+                                "dialog to use it: it then asks for the permissions it needs."),
+                           name),
+                    _u8L("Open Plugins"), [](wxEvtHandler*) {
+                        wxGetApp().open_plugins_dialog();
+                        return true;
+                    });
+        });
+    }
 
 //#if BBL_HAS_FIRST_PAGE
     //BBS: set tp3DEditor firstly
