@@ -1,5 +1,7 @@
 #include "FavoriteSettings.hpp"
 
+#include <set>
+#include <string>
 #include <vector>
 
 #include "GUI_App.hpp"

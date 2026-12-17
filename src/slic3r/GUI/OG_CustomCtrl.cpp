@@ -403,10 +403,11 @@ void OG_CustomCtrl::OnMotion(wxMouseEvent& event)
                                    is_point_in_rect(pos, line.rect_row_toggle);
 
         if (!line.is_visible) continue;
-        if (is_point_in_rect(pos, line.rect_star)) {
+        if (focusedLine == nullptr && tooltip.IsEmpty() && is_point_in_rect(pos, line.rect_star)) {
+            line.is_focused = false;
             tooltip = FavoriteSettings::is_favorite(line.og_line.get_options().front().opt.opt_key) ?
                           _L("Remove from Favorites") : _L("Add to Favorites");
-            break;
+            continue;
         }
         line.is_focused = is_point_in_rect(pos, line.rect_label);
         // The first label or act-slot hit supplies the tooltip; keep walking only to settle every

@@ -131,7 +131,6 @@
 #include <cstdlib>
 #include <unordered_set>
 #include "slic3r/GUI/GUI_Utils.hpp"
-#include "libslic3r/CrashSlicerName.hpp" // CrashSlicer: app name shown in this file
 
 namespace Slic3r {
 
@@ -1239,7 +1238,7 @@ void Tab::update_favorites_button()
         return;
     const bool shown = favorites_view_shown();
     m_btn_favorites->SetBitmap_(shown ? "score_star_light" : "score_star_outline");
-    m_btn_favorites->SetToolTip(shown ? _L("Close favorites") : _L("Show favorite settings"));
+    m_btn_favorites->SetToolTip(shown ? _L("Hide Favorites") : _L("Show Favorites"));
     m_btn_favorites->Refresh();
 }
 
