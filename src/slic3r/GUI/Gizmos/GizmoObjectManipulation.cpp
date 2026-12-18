@@ -36,6 +36,7 @@
 #include "slic3r/GUI/GUI_Geometry.hpp"
 #include <vector>
 #include <string_view>
+#include <utility>
 #include "libslic3r/Color.hpp"
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -98,12 +99,14 @@ void GizmoObjectManipulation::UpdateAndShow(const bool show)
 
 void GizmoObjectManipulation::update_ui_from_settings()
 {
-    if (m_imperial_units != (wxGetApp().app_config->get("use_inches") == "1")) {
-        m_imperial_units = wxGetApp().app_config->get("use_inches") == "1";
+    const bool imperial = wxGetApp().app_config->get_bool("use_inches");
+    if (m_imperial_units != imperial) {
+        m_imperial_units = imperial;
 
         m_new_unit_string = m_imperial_units ? L_CONTEXT("in", "inches") : L("mm");
 
         update_buffered_value();
+        m_refresh_position_fields = m_refresh_size_fields = true;
     }
 }
 void delete_negative_sign(Vec3d& value) {
@@ -661,6 +664,16 @@ static const char* label_values[3][3] = {
 { "##absolute_rotation_x", "##absolute_rotation_y", "##absolute_rotation_z"}
 };
 
+// An input being edited shows its own text rather than the value it is given, so after a change of units
+// the text is rewritten in the new units. Else finishing the edit would read the old number in the new units.
+static void refresh_edited_field(bool& pending, const char* const labels[3], const Vec3d& values)
+{
+    if (!std::exchange(pending, false))
+        return;
+    for (int i = 0; i < 3; ++i)
+        ImGui::ClearInputTextInitialData(labels[i], values[i]);
+}
+
 static const char* label_scale_values[2][3] = {
 { "##scale_x", "##scale_y", "##scale_z"},
 { "##size_x", "##size_y", "##size_z"}
@@ -811,6 +824,10 @@ void GizmoObjectManipulation::do_render_move_window(ImGuiWrapper *imgui_wrapper,
     };
 
     float space_size    = imgui_wrapper->get_style_scaling() * 8;
+    // The units can change while the panel is open, from the Toggle Units shortcut.
+    update_ui_from_settings();
+    refresh_edited_field(m_refresh_position_fields, label_values[0], m_buffered_position);
+
     // The align section shares the combo width, the caption column and the input columns of the position row.
     const bool show_align = m_glcanvas.get_canvas_type() == GLCanvas3D::ECanvasType::CanvasView3D &&
                             !m_glcanvas.get_selection().is_wipe_tower();
@@ -1356,6 +1373,10 @@ void GizmoObjectManipulation::do_render_scale_input_window(ImGuiWrapper* imgui_w
 
     std::string name = this->m_new_title_string + "##" + window_name;
     imgui_wrapper->begin(_L(name), ImGuiWrapper::TOOLBAR_WINDOW_FLAGS);
+
+    // The units can change while the panel is open, from the Toggle Units shortcut.
+    update_ui_from_settings();
+    refresh_edited_field(m_refresh_size_fields, label_scale_values[1], m_buffered_size);
 
     auto update = [this](unsigned int active_id, std::string opt_key, Vec3d original_value, Vec3d new_value)->int {
         for (int i = 0; i < 3; i++)

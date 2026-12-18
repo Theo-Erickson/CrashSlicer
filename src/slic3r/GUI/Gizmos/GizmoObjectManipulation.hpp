@@ -66,6 +66,10 @@ public:
     Cache m_cache;
 
     bool            m_imperial_units { false };
+    // Set when the units change, so that an input of the Move or Scale panel being edited is given the
+    // value in the new units the next time the panel draws.
+    bool            m_refresh_position_fields { false };
+    bool            m_refresh_size_fields { false };
     bool            m_use_object_cs{false};
     // Mirroring buttons and their current state
     //enum MirrorButtonState {
