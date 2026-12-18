@@ -195,6 +195,7 @@ void KBShortcutsDialog::fill_pages()
             mouse(Section::Camera, _L("Right mouse"), "right_mouse_drag_action"),
             fixed(Section::Camera, { wheel }, L("Zoom View")),
             fixed(Section::Display, { alt, wheel }, L("Move section plane")),
+            fixed(Section::Display, { alt }, L("Hold to show the other units in the Move and Scale panels")),
         });
 
         page(_L("Painting"), _L("Available while a painting gizmo is open: supports, seam, fuzzy skin or color painting."), ShortcutContext::Painting, {

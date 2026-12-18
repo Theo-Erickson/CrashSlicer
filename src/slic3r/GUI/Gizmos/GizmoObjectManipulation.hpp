@@ -184,6 +184,12 @@ public:
     void                        reset_align_state();
 
 private:
+    // The unit after the position or size inputs, in the accent colour while the units preview shows. Its tooltip
+    // tells how to preview and how to switch the units.
+    void render_unit_label(ImGuiWrapper* imgui_wrapper);
+    // A panel's shortcuts with the units ones added. Built when drawn, as Toggle Units can be rebound.
+    std::vector<std::pair<wxString, wxString>> with_units_shortcuts(const std::vector<std::pair<wxString, wxString>>& shortcuts) const;
+
     void reset_settings_value();
     void update_settings_value(const Selection& selection);
     void update_buffered_value();

@@ -42,6 +42,9 @@
 #include "libslic3r/TriangleMesh.hpp"
 #include "slic3r/GUI/3DScene.hpp"
 #include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/KeyChord.hpp"
+#include "slic3r/GUI/Shortcuts.hpp"
+#include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/GUI_Utils.hpp"
 
 #define MAX_NUM 9999.99
@@ -129,6 +132,37 @@ int GizmoObjectManipulation::units_preview_wait_ms() const
         return 0;
     const auto held = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *m_units_preview_start);
     return std::max(0, units_preview_delay_ms - int(held.count()));
+}
+
+void GizmoObjectManipulation::render_unit_label(ImGuiWrapper* imgui_wrapper)
+{
+    const bool preview = is_units_preview_shown();
+    if (preview)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGuiWrapper::COL_ORCA);
+    imgui_wrapper->text(m_new_unit_string);
+    if (preview)
+        ImGui::PopStyleColor();
+    if (!ImGui::IsItemHovered())
+        return;
+
+    const wxString alt = from_u8(KeyChord::modifier_name(wxMOD_ALT));
+    wxString tooltip = m_imperial_units ? format_wxstr(_L("Hold %1% to show millimeters."), alt) :
+                                          format_wxstr(_L("Hold %1% to show inches."), alt);
+    const KeyChord toggle = wxGetApp().shortcuts().binding(Shortcut::ToggleUnits);
+    if (toggle.valid())
+        // TRN %1% is a keyboard shortcut, such as Alt+U.
+        tooltip += "\n" + format_wxstr(_L("Press %1% to switch the units saved in Preferences."), from_u8(toggle.display()));
+    imgui_wrapper->tooltip(tooltip, imgui_wrapper->calc_text_size(tooltip).x + imgui_wrapper->get_style_scaling() * 24);
+}
+
+std::vector<std::pair<wxString, wxString>> GizmoObjectManipulation::with_units_shortcuts(const std::vector<std::pair<wxString, wxString>>& shortcuts) const
+{
+    std::vector<std::pair<wxString, wxString>> rows = shortcuts;
+    rows.emplace_back(from_u8(KeyChord::modifier_name(wxMOD_ALT)), _L("Hold to show the other units"));
+    const KeyChord toggle = wxGetApp().shortcuts().binding(Shortcut::ToggleUnits);
+    if (toggle.valid())
+        rows.emplace_back(from_u8(toggle.display()), _(shortcut_info(Shortcut::ToggleUnits).name));
+    return rows;
 }
 
 void delete_negative_sign(Vec3d& value) {
@@ -948,7 +982,7 @@ void GizmoObjectManipulation::do_render_move_window(ImGuiWrapper *imgui_wrapper,
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_values[0][2], &display_position[2], 0.0f, 0.0f, "%.2f");
     ImGui::SameLine(caption_max + (++index_unit) * unit_size + (++index) * space_size);
-    imgui_wrapper->text(this->m_new_unit_string);
+    render_unit_label(imgui_wrapper);
     bool is_avoid_one_update{false};
     if (combox_changed) {
         combox_changed = false;
@@ -1125,7 +1159,7 @@ void GizmoObjectManipulation::do_render_move_window(ImGuiWrapper *imgui_wrapper,
     float f_scale = m_glcanvas.get_gizmos_manager().get_layout_scale();
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f * f_scale));
 
-    GLGizmoUtils::render_tooltip_button(imgui_wrapper, m_glcanvas, m_shortcuts_move, x, y);
+    GLGizmoUtils::render_tooltip_button(imgui_wrapper, m_glcanvas, with_units_shortcuts(m_shortcuts_move), x, y);
 
     // ORCA use existing function for drop and show button on bottom bar to keep gizmo compact
     imgui_wrapper->disabled_begin(!m_enable_drop_to_bed);
@@ -1523,7 +1557,7 @@ void GizmoObjectManipulation::do_render_scale_input_window(ImGuiWrapper* imgui_w
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_scale_values[1][2], &display_size[2], 0.0f, 0.0f, "%.2f");
     ImGui::SameLine(caption_max + (++index_unit) *unit_size + (++index) * space_size);
-    imgui_wrapper->text(this->m_new_unit_string);
+    render_unit_label(imgui_wrapper);
     for (int i = 0; i < display_size.size(); i++) {
         if (std::abs(display_size[i]) > MAX_NUM) {
             display_size[i] = MAX_NUM;
@@ -1609,7 +1643,7 @@ void GizmoObjectManipulation::do_render_scale_input_window(ImGuiWrapper* imgui_w
     float f_scale = m_glcanvas.get_gizmos_manager().get_layout_scale();
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f * f_scale));
 
-    GLGizmoUtils::render_tooltip_button(imgui_wrapper, m_glcanvas, m_shortcuts_scale, x, y);
+    GLGizmoUtils::render_tooltip_button(imgui_wrapper, m_glcanvas, with_units_shortcuts(m_shortcuts_scale), x, y);
 
     ImGui::SameLine();
     GLGizmoUtils::begin_right_aligned_buttons({ _L("Done") });
