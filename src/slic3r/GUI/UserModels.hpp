@@ -43,4 +43,10 @@ bool is_model_file(const boost::filesystem::path& file, const std::vector<std::s
 // Reading is synchronous: the folder is expected to hold tens of files, not thousands.
 Listing list_folder(const boost::filesystem::path& folder, const std::vector<std::string_view>& extensions, bool with_subfolders = true);
 
+// The PNG the menu shows as `model`'s icon, as its encoded bytes, or empty where it has none. A PNG beside the model with
+// the same name ("bracket.png" for "bracket.stl") comes first, so any model can be given a picture; then the thumbnail a
+// 3MF holds, the one OrcaSlicer and Bambu Studio save ("Metadata/plate_1.png") or the 3MF standard's
+// ("Metadata/thumbnail.png"). Nothing is written: the folder is the user's.
+std::string read_thumbnail(const Model& model);
+
 }}} // namespace Slic3r::GUI::UserModels

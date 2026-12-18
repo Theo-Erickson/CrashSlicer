@@ -37,6 +37,10 @@
 #include <wx/dataview.h>
 #include <wx/menu.h>
 #include <wx/menuitem.h>
+#include <wx/image.h>
+#include <wx/mstream.h>
+#include <boost/filesystem/operations.hpp>
+#include <ctime>
 #include <wx/window.h>
 #include <wx/string.h>
 #include <wx/event.h>
@@ -747,6 +751,50 @@ void MenuFactory::load_user_model(const boost::filesystem::path& file)
     pl->load_files({file}, LoadStrategy::LoadModel);
 }
 
+// The menu icon of a user model: its thumbnail (UserModels::read_thumbnail()) fitted into the menu's icon square, or no
+// icon where it has none. Kept by file, so a menu shown again does not decode its PNGs again, until the model or the PNG
+// beside it changes.
+static wxBitmap user_model_icon(const UserModels::Model& model)
+{
+    struct Icon
+    {
+        std::time_t model_time, sidecar_time;
+        wxBitmap    bitmap;
+    };
+    static std::map<boost::filesystem::path, Icon> cache;
+
+    boost::system::error_code ec;
+    const std::time_t model_time   = boost::filesystem::last_write_time(model.path, ec);
+    const std::time_t sidecar_time = boost::filesystem::last_write_time(model.path.parent_path() / (model.label + ".png"), ec);
+    if (const auto it = cache.find(model.path); it != cache.end() && it->second.model_time == model_time &&
+                                                it->second.sidecar_time == sidecar_time)
+        return it->second.bitmap;
+
+    wxBitmap          bitmap;
+    const std::string png = UserModels::read_thumbnail(model);
+    wxImage           image;
+    if (!png.empty()) {
+        wxMemoryInputStream stream(png.data(), png.size());
+        if (image.LoadFile(stream, wxBITMAP_TYPE_PNG) && image.IsOk()) {
+            // The size create_menu_bitmap() gives the menus' own icons; a thumbnail that is not square keeps its shape,
+            // centred on a transparent square.
+            const int side  = wxWindow::FromDIP(16, nullptr);
+            const double scale = double(side) / std::max(image.GetWidth(), image.GetHeight());
+            image.Rescale(std::max(1, int(image.GetWidth() * scale)), std::max(1, int(image.GetHeight() * scale)), wxIMAGE_QUALITY_HIGH);
+            if (!image.HasAlpha())
+                image.InitAlpha();
+            image.Resize(wxSize(side, side), wxPoint((side - image.GetWidth()) / 2, (side - image.GetHeight()) / 2), -1, -1, -1);
+            bitmap = wxBitmap(image);
+#ifdef __WXMSW__
+            // As create_scaled_bitmap() does: MSW does not scale a plain bitmap to the display.
+            bitmap.SetScaleFactor(wxWindow::FromDIP(100, nullptr) / 100.0);
+#endif
+        }
+    }
+    cache[model.path] = {model_time, sidecar_time, bitmap};
+    return bitmap;
+}
+
 void MenuFactory::update_user_models_submenu(wxMenu* menu)
 {
     // Drop the submenu built for the previous popup; Destroy() frees its entries and nested folders with it. Its id is
@@ -778,9 +826,13 @@ wxMenu* MenuFactory::build_user_models_submenu(const UserModels::Listing& listin
 {
     auto* sub = new wxMenu;
     // Entries get a fresh id and their action goes to m_user_models_actions, which on_user_models_command() runs.
-    const auto add_entry = [this, sub](const wxString& label, const wxString& help, std::function<void()> action) {
-        const int id = wxNewId();
-        sub->Append(id, label, help);
+    const auto add_entry = [this, sub](const wxString& label, const wxString& help, std::function<void()> action,
+                                       const wxBitmap& icon = wxNullBitmap) {
+        const int id   = wxNewId();
+        auto*     item = new wxMenuItem(sub, id, label, help);
+        if (icon.IsOk())
+            item->SetBitmap(icon);
+        sub->Append(item);
         m_user_models_actions[id] = std::move(action);
     };
     // A menu label takes '&' as the mark of its keyboard mnemonic, so a file named "Nuts & Bolts" needs it doubled.
@@ -798,7 +850,8 @@ wxMenu* MenuFactory::build_user_models_submenu(const UserModels::Listing& listin
     const size_t shown = std::min(listing.models.size(), size_t(max_items));
     for (size_t i = 0; i < shown; ++i) {
         const boost::filesystem::path file = listing.models[i].path;
-        add_entry(menu_label(listing.models[i].label), from_path(file), [file]() { load_user_model(file); });
+        add_entry(menu_label(listing.models[i].label), from_path(file), [file]() { load_user_model(file); },
+                  user_model_icon(listing.models[i]));
     }
     // A long list would run off the screen, so past the limit set in Preferences the folder opens instead.
     const std::string folder = into_u8(from_path(listing.path));

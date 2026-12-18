@@ -1,10 +1,18 @@
 #include "UserModels.hpp"
 
 #include <boost/algorithm/string/predicate.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/system/error_code.hpp>
 
+#include "libslic3r/miniz_extension.hpp"
+
 #include <algorithm>
+#include <cstdint>
+#include <cstddef>
+#include <initializer_list>
+#include <ios>
+#include <iterator>
 #include <cctype>
 #include <string>
 #include <string_view>
@@ -80,6 +88,41 @@ Listing list_folder(const fs::path& folder, const std::vector<std::string_view>&
     std::sort(listing.folders.begin(), listing.folders.end(),
               [](const Listing& a, const Listing& b) { return label_less(a.label, b.label); });
     return listing;
+}
+
+std::string read_thumbnail(const Model& model)
+{
+    // A picture larger than this is not a thumbnail, and reading it on every right-click would stall the menu.
+    constexpr std::uintmax_t max_size = 4 * 1024 * 1024;
+
+    boost::system::error_code ec;
+    const fs::path            sidecar = model.path.parent_path() / (model.label + ".png");
+    if (fs::is_regular_file(sidecar, ec) && fs::file_size(sidecar, ec) <= max_size && !ec) {
+        boost::nowide::ifstream in(sidecar.string(), std::ios::binary);
+        std::string             png((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (!png.empty())
+            return png;
+    }
+
+    if (!boost::iends_with(model.path.filename().string(), ".3mf"))
+        return {};
+    mz_zip_archive zip;
+    mz_zip_zero_struct(&zip);
+    if (!open_zip_reader(&zip, model.path.string()))
+        return {};
+    std::string png;
+    for (const char* entry : {"Metadata/plate_1.png", "Metadata/thumbnail.png"}) {
+        const int index = mz_zip_reader_locate_file(&zip, entry, nullptr, 0);
+        mz_zip_archive_file_stat stat;
+        if (index < 0 || !mz_zip_reader_file_stat(&zip, mz_uint(index), &stat) || stat.m_uncomp_size > max_size)
+            continue;
+        png.resize(size_t(stat.m_uncomp_size));
+        if (mz_zip_reader_extract_to_mem(&zip, mz_uint(index), png.data(), png.size(), 0))
+            break;
+        png.clear();
+    }
+    close_zip_reader(&zip);
+    return png;
 }
 
 }}} // namespace Slic3r::GUI::UserModels
