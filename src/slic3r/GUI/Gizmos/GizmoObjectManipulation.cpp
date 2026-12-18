@@ -99,7 +99,7 @@ void GizmoObjectManipulation::UpdateAndShow(const bool show)
 
 void GizmoObjectManipulation::update_ui_from_settings()
 {
-    const bool imperial = wxGetApp().app_config->get_bool("use_inches");
+    const bool imperial = wxGetApp().app_config->get_bool("use_inches") != is_units_preview_shown();
     if (m_imperial_units != imperial) {
         m_imperial_units = imperial;
 
@@ -109,6 +109,28 @@ void GizmoObjectManipulation::update_ui_from_settings()
         m_refresh_position_fields = m_refresh_size_fields = true;
     }
 }
+
+bool GizmoObjectManipulation::start_units_preview()
+{
+    if (m_units_preview_start)
+        return false;
+    m_units_preview_start = std::chrono::steady_clock::now();
+    return true;
+}
+
+bool GizmoObjectManipulation::stop_units_preview()
+{
+    return std::exchange(m_units_preview_start, std::nullopt).has_value();
+}
+
+int GizmoObjectManipulation::units_preview_wait_ms() const
+{
+    if (!m_units_preview_start)
+        return 0;
+    const auto held = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *m_units_preview_start);
+    return std::max(0, units_preview_delay_ms - int(held.count()));
+}
+
 void delete_negative_sign(Vec3d& value) {
     for (size_t i = 0; i < value.size(); i++) {
         if (abs(value[i]) < 0.001)

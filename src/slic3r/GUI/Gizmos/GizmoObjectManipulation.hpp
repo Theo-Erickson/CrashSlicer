@@ -1,8 +1,10 @@
 #ifndef slic3r_GizmoObjectManipulation_hpp_
 #define slic3r_GizmoObjectManipulation_hpp_
 
+#include <chrono>
 #include <cstddef>
 #include <memory>
+#include <optional>
 
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Geometry.hpp"
@@ -70,6 +72,8 @@ public:
     // value in the new units the next time the panel draws.
     bool            m_refresh_position_fields { false };
     bool            m_refresh_size_fields { false };
+    // When Alt was pressed for the units preview; empty when no preview runs.
+    std::optional<std::chrono::steady_clock::time_point> m_units_preview_start;
     bool            m_use_object_cs{false};
     // Mirroring buttons and their current state
     //enum MirrorButtonState {
@@ -124,7 +128,20 @@ public:
 
     bool        IsShown();
     void        UpdateAndShow(const bool show);
+    // Converts the panels to the units of Preferences > Units, or to the other units while the preview shows.
     void update_ui_from_settings();
+
+    // Holding Alt in the 3D view previews the other unit system in the Move and Scale panels, without changing
+    // Preferences > Units. The preview shows once Alt has been held for units_preview_delay_ms, so the Alt of a
+    // part selection click or a section plane wheel turn, which ends the preview, does not flash the other units.
+    static constexpr int units_preview_delay_ms = 300;
+    // False when the preview had already started, as on the auto-repeat of a held Alt.
+    bool        start_units_preview();
+    // True when the preview had started, so that the panels draw again in the saved units.
+    bool        stop_units_preview();
+    // Milliseconds until a started preview shows: 0 once it shows, or when none runs.
+    int         units_preview_wait_ms() const;
+    bool        is_units_preview_shown() const { return m_units_preview_start && units_preview_wait_ms() == 0; }
 
     void        set_dirty() { m_dirty = true; }
 	// Called from the App to update the UI if dirty.

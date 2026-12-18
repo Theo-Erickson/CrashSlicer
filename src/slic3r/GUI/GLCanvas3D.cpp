@@ -4830,6 +4830,17 @@ void GLCanvas3D::on_idle(wxIdleEvent& evt)
             schedule_extra_frame(static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(m_preview_interaction_until - now).count()) + 1);
     }
 
+    // The units preview shows once Alt has been held for its delay. The render timer only wakes this loop, so
+    // the frame that shows it is asked for here, or the panels would wait for the next mouse move to redraw.
+    if (m_units_preview_waiting) {
+        if (const int wait_ms = m_gizmos.get_object_manipulation().units_preview_wait_ms(); wait_ms > 0)
+            schedule_extra_frame(wait_ms); // the timer fired early
+        else {
+            m_units_preview_waiting = false;
+            m_dirty = true;
+        }
+    }
+
     if (!m_dirty && !m_overlay_dirty)
         return;
 
@@ -5213,6 +5224,31 @@ void GLCanvas3D::release_held_modifiers()
     }
 }
 
+void GLCanvas3D::update_units_preview(const wxKeyEvent& evt, bool imgui_claimed)
+{
+    const bool alt = evt.GetKeyCode() == WXK_ALT;
+    if (evt.GetEventType() == wxEVT_KEY_DOWN && alt) {
+        // Not while an input of a panel has the keyboard, and not in the Preview or Assemble views, which show no such panels.
+        if (!imgui_claimed && m_canvas_type == CanvasView3D && m_gizmos.get_object_manipulation().start_units_preview()) {
+            m_units_preview_waiting = true;
+            schedule_extra_frame(GizmoObjectManipulation::units_preview_delay_ms);
+        }
+    }
+    // Another key pressed with Alt makes a shortcut of it, Alt+U included: that one then switches the saved units.
+    else if (evt.GetEventType() == wxEVT_KEY_DOWN || (evt.GetEventType() == wxEVT_KEY_UP && alt))
+        stop_units_preview();
+}
+
+void GLCanvas3D::stop_units_preview()
+{
+    GizmoObjectManipulation& manipulation = m_gizmos.get_object_manipulation();
+    // Only a preview that showed has anything on screen to put back.
+    const bool shown = manipulation.is_units_preview_shown();
+    m_units_preview_waiting = false;
+    if (manipulation.stop_units_preview() && shown)
+        m_dirty = true;
+}
+
 void GLCanvas3D::on_key(wxKeyEvent& evt)
 {
 #ifdef __APPLE__
@@ -5230,6 +5266,8 @@ void GLCanvas3D::on_key(wxKeyEvent& evt)
     else if (evt.GetEventType() == wxEVT_KEY_UP)
         key_released(keyCode);
     const bool alt_wheel_released = evt.GetEventType() == wxEVT_KEY_UP && keyCode == WXK_ALT && std::exchange(m_alt_wheel_used, false);
+    // Before the gizmos, which may take the release of Alt.
+    update_units_preview(evt, imgui_claimed);
 
     // ImGui closes a popup on Esc only through keyboard navigation, which is off.
     if (imgui_claimed && evt.GetEventType() == wxEVT_KEY_DOWN && keyCode == WXK_ESCAPE)
@@ -5334,6 +5372,9 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
         return;
 
     m_alt_wheel_used |= evt.AltDown();
+    // Alt with the wheel moves the section plane: it is no units preview.
+    if (evt.AltDown())
+        stop_units_preview();
 
 #if ENABLE_RETINA_GL
     const float scale = m_retina_helper->get_scale_factor();
@@ -5685,6 +5726,11 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
         if (!m_mouse.dragging && m_tooltip.is_empty() && (m_gizmos.get_current_type() != GLGizmosManager::MmSegmentation || !evt.Moving()))
             return;
     }
+
+    // Alt with a click or a drag in the scene selects a part or deselects, and with a plain move it turns the view in
+    // touchpad navigation: none of these is a units preview. Clicks in the panels went to ImGui above.
+    if (evt.AltDown() && (evt.ButtonDown() || evt.Dragging() || (m_is_touchpad_navigation && evt.Moving())))
+        stop_units_preview();
 
     // Design tab: the interactive sketch tool owns the mouse whenever it has
     // something on screen — an active session OR committed sketch overlays that the user
