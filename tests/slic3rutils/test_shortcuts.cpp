@@ -287,6 +287,23 @@ TEST_CASE("Shift and Ctrl variants of stepping shortcuts are left unbound", "[Sh
     }
 }
 
+TEST_CASE("Toggle Units is Alt+U in the 3D view of the Prepare tab, and U still opens Measure", "[Shortcuts]")
+{
+    const ShortcutInfo& info = shortcut_info(Shortcut::ToggleUnits);
+    CHECK(std::string(info.key) == "toggle_units");
+    CHECK(info.contexts == context_bit(ShortcutContext::Plater));
+    CHECK(info.default_chord == KeyChord{'U', wxMOD_ALT});
+    CHECK(shortcut_section(Shortcut::ToggleUnits) == ShortcutSection::Display);
+
+    ShortcutRegistry registry;
+    CHECK(registry.lookup(ShortcutContext::Plater, KeyChord{'U', wxMOD_ALT}) == Shortcut::ToggleUnits);
+    CHECK(registry.lookup(ShortcutContext::Plater, KeyChord{'U'}) == Shortcut::GizmoMeasure);
+    CHECK_FALSE(registry.lookup(ShortcutContext::Preview, KeyChord{'U', wxMOD_ALT}).has_value());
+    // The key event of Alt+U finds it, as the canvas looks shortcuts up.
+    CHECK(registry.lookup(ShortcutContext::Plater, KeyChord::from_event(key_event(wxEVT_KEY_DOWN, 'U', wxMOD_ALT))) ==
+          Shortcut::ToggleUnits);
+}
+
 TEST_CASE("Lookups are scoped to the context of the key press", "[Shortcuts]")
 {
     ShortcutRegistry registry;
