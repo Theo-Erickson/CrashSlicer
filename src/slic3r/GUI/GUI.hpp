@@ -85,6 +85,9 @@ wxString	file_url_from_path(const boost::filesystem::path &path);
 extern void about();
 // Ask the destop to open the datadir using the default file explorer.
 extern void desktop_open_datadir_folder();
+// Ask the desktop to open `path`, a folder (UTF-8), in the default file explorer, showing its contents.
+// desktop_open_any_folder() instead shows a folder or file selected in its parent folder.
+extern void desktop_open_folder(const std::string& path);
 // Ask the destop to open one folder
 extern void desktop_open_any_folder(const std::string& path);
 // Ask the desktop to open a file from the project's auxiliary directory, after a confirmation
