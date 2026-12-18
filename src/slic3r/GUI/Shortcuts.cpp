@@ -29,6 +29,7 @@ constexpr uint8_t CANVAS      = PLATER | PREVIEW;
 constexpr int CTRL       = wxMOD_CONTROL;
 constexpr int SHIFT      = wxMOD_SHIFT;
 constexpr int CTRL_SHIFT = wxMOD_CONTROL | wxMOD_SHIFT;
+constexpr int ALT        = wxMOD_ALT;
 
 #ifdef __APPLE__
 // Cmd+Tab is the system application switcher, so cycling tabs uses the physical Control key.
@@ -159,6 +160,8 @@ constexpr std::array<ShortcutInfo, size_t(Shortcut::Count)> shortcut_table = {{
     SHORTCUT(ToggleGcodeWindow,   "toggle_gcode_window",   L("On/Off G-code window"),                            PREVIEW, { 'C' }),
     SHORTCUT(ToggleOneLayerMode,  "toggle_one_layer_mode", L("On/Off one layer mode of the vertical slider"),    PREVIEW, { 'L' }),
     SHORTCUT(ToggleBeltRawGcode,  "toggle_belt_raw_gcode", L("Show raw G-code (belt only)"),                     PREVIEW, { 'B' }),
+    // Alt+U, as the bare U opens the Measure gizmo.
+    SHORTCUT(ToggleUnits,       "toggle_units",       L("Switch between metric and imperial units"),            PLATER,  { 'U', ALT }),
 
     // Application
     SHORTCUT(Preferences,       "preferences",        L("Preferences"),                                          GLOBAL, PREFERENCES_CHORD),

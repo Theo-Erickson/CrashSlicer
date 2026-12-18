@@ -5085,6 +5085,12 @@ bool GLCanvas3D::handle_shortcut(const KeyChord& chord)
             m_dirty = true;
         }
         break;
+    case Shortcut::ToggleUnits:
+        // The same setting as Preferences > Units, stored as "1"/"0" as Preferences stores it, since some
+        // readers compare the text. The panels that show lengths read it when they draw.
+        wxGetApp().app_config->set("use_inches", wxGetApp().app_config->get_bool("use_inches") ? "0" : "1");
+        m_dirty = true;
+        break;
     case Shortcut::GoToLayer:
         if (!m_gizmos.is_enabled()) {
             get_gcode_viewer().get_layers_slider()->show_go_to_layer(true);
