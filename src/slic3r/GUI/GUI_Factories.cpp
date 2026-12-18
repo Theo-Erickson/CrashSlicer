@@ -20,6 +20,7 @@
 #include "Gizmos/GLGizmoEmboss.hpp"
 #include "Gizmos/GLGizmoSVG.hpp"
 #include "UserModels.hpp"
+#include "NotificationManager.hpp"
 #include "format.hpp"
 #include "Preferences.hpp"
 
@@ -795,6 +796,48 @@ static wxBitmap user_model_icon(const UserModels::Model& model)
     return bitmap;
 }
 
+void MenuFactory::add_models_to_user_folder(const std::string& folder)
+{
+    Plater* pl = plater();
+    if (pl == nullptr)
+        return;
+    wxArrayString files;
+    wxGetApp().import_model(pl, files);
+    if (files.empty())
+        return;
+
+    const boost::filesystem::path target = into_path(from_u8(folder));
+    boost::system::error_code     ec;
+    boost::filesystem::create_directories(target, ec); // the folder may have been moved or deleted since it was chosen
+
+    size_t added = 0;
+    for (const wxString& file : files) {
+        const boost::filesystem::path source = into_path(file);
+        const boost::filesystem::path copy   = target / source.filename();
+        if (boost::filesystem::equivalent(source, copy, ec))
+            continue; // picked from the folder itself
+        if (boost::filesystem::exists(copy, ec)) {
+            // TRN %1% is a model's file name.
+            MessageDialog dialog(pl, format_wxstr(_L("\"%1%\" is already in the user models folder. Replace it?"), from_path(source.filename())),
+                                 _L("Add Models to Folder"), wxICON_QUESTION | wxYES_NO);
+            if (dialog.ShowModal() != wxID_YES)
+                continue;
+        }
+        std::string error;
+        if (copy_file(into_u8(file), into_u8(from_path(copy)), error) != SUCCESS) {
+            // TRN %1% is a model's file name, %2% why it could not be copied.
+            show_error(pl, format_wxstr(_L("Could not copy \"%1%\" into the user models folder: %2%"), from_path(source.filename()), error));
+            continue;
+        }
+        ++added;
+    }
+    if (added > 0)
+        pl->get_notification_manager()->push_notification(
+            NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
+            // TRN %1% is how many models were copied into the user models folder.
+            format(_L_PLURAL("Added %1% model to the user models folder.", "Added %1% models to the user models folder.", added), added));
+}
+
 void MenuFactory::update_user_models_submenu(wxMenu* menu)
 {
     // Drop the submenu built for the previous popup; Destroy() frees its entries and nested folders with it. Its id is
@@ -868,6 +911,10 @@ wxMenu* MenuFactory::build_user_models_submenu(const UserModels::Listing& listin
             sub->Append(wxID_ANY, _L("No models in the folder"))->Enable(false);
         sub->AppendSeparator();
         add_entry(_L("Open Folder"), from_u8(folder), [folder]() { desktop_open_folder(folder); });
+        add_entry(_L("Add Models to Folder") + dots, {}, [folder]() {
+            // Once the popup has closed: the file dialog is modal.
+            wxGetApp().CallAfter([folder]() { add_models_to_user_folder(folder); });
+        });
         // Once the popup has closed: Preferences is modal, and its closing rebuilds the menus.
         add_entry(_L("Choose Folder") + dots, {}, []() {
             wxGetApp().CallAfter([]() { wxGetApp().open_preferences(PreferencesTab::Files, UserModels::FOLDER_KEY); });

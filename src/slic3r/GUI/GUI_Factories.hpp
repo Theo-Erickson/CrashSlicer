@@ -81,6 +81,9 @@ public:
     // Orca: adds a model file of the user models folder (UserModels.hpp) to the current plate, as the handy models are
     // added: its geometry only, never its settings, as one undoable step.
     static void load_user_model(const boost::filesystem::path& file);
+    // Orca: asks for model files as "Add Models" does and copies them into the user models folder `folder` (UTF-8),
+    // asking before replacing a file of the same name.
+    static void add_models_to_user_folder(const std::string& folder);
 
     // Add a Text/SVG volume through the Emboss/SVG gizmo. Shared by the add menu and the palette.
     static void add_text_volume(ModelVolumeType type);
