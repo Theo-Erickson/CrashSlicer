@@ -14,6 +14,7 @@
 #include "libslic3r/Color.hpp"
 #include "libslic3r/Format/DRC.hpp"
 #include "Operations/PreferenceOps.hpp"
+#include "UserModels.hpp"
 #include <wx/dataobj.h>
 #include <wx/gdicmn.h>
 #include <wx/brush.h>
@@ -64,6 +65,7 @@
 #include <wx/unichar.h>
 #include <wx/chartype.h>
 #include <wx/dirdlg.h>
+#include <wx/filefn.h>
 #include "slic3r/GUI/GUI_Utils.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_Init.hpp"
@@ -1259,51 +1261,76 @@ wxBoxSizer* PreferencesDialog::create_item_button(wxString title, wxString title
     return m_sizer;
 }
 
-wxBoxSizer* PreferencesDialog::create_item_downloads(wxString title, wxString tooltip)
+wxBoxSizer* PreferencesDialog::create_item_folder(wxString title, wxString tooltip, const std::string& key, wxString browse_tooltip,
+                                                  wxString dialog_title, wxString clear_tooltip)
 {
-    wxString download_path = wxString::FromUTF8(app_config->get("download_path"));
+    const wxString path = wxString::FromUTF8(app_config->get(key));
 
     wxBoxSizer *m_sizer = create_item_label(title, tooltip);
 
-    auto m_staticTextPath = new wxStaticText(m_parent, wxID_ANY, download_path, wxDefaultPosition, wxSize(FromDIP(120),-1), wxST_ELLIPSIZE_END);
+    // The path shortens with an ellipsis (its tooltip shows it whole); a row with a Clear button gives it less room.
+    const int path_width = clear_tooltip.IsEmpty() ? 120 : 90;
+    auto m_staticTextPath = new wxStaticText(m_parent, wxID_ANY, path, wxDefaultPosition, wxSize(FromDIP(path_width),-1), wxST_ELLIPSIZE_END);
     m_staticTextPath->SetForegroundColour(DESIGN_GRAY600_COLOR);
     m_staticTextPath->SetFont(::Label::Body_14);
     m_staticTextPath->Wrap(-1);
-    m_staticTextPath->SetToolTip(download_path);
+    m_staticTextPath->SetToolTip(path);
 
-    auto m_button_download = new Button(m_parent, _L("Browse") + dots);
-    m_button_download->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
-    m_button_download->SetToolTip(_L("Choose folder for downloaded items"));
-    m_button_download->SetName("download_path"); // select_tab() and automation find the row by its AppConfig key
+    auto browse = new Button(m_parent, _L("Browse") + dots);
+    browse->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
+    browse->SetToolTip(browse_tooltip);
+    browse->SetName(key); // select_tab() and automation find the row by its AppConfig key
 
-    m_button_download->Bind(wxEVT_BUTTON, [this](auto& e) {
-        wxString defaultPath = wxT("/");
-        wxDirDialog dialog(this, _L("Choose Download Directory"), defaultPath, wxDD_NEW_DIR_BUTTON);
+    browse->Bind(wxEVT_BUTTON, [this, key, dialog_title](auto& e) {
+        // Start in the folder already chosen, so a small change does not need the whole tree walked again.
+        const wxString current = wxString::FromUTF8(app_config->get(key));
+        wxDirDialog dialog(this, dialog_title, wxDirExists(current) ? current : wxString(wxT("/")), wxDD_NEW_DIR_BUTTON);
 
         if (dialog.ShowModal() == wxID_OK) {
-            wxString download_path = dialog.GetPath();
-            std::string download_path_str = download_path.ToUTF8().data();
-            app_config->set("download_path", download_path_str);
-            Ops::apply_preference("download_path");
+            app_config->set(key, std::string(dialog.GetPath().ToUTF8().data()));
+            Ops::apply_preference(key);
         }
     });
 
-    m_sizer->Add(m_button_download, 0, wxALIGN_CENTER_VERTICAL);
+    m_sizer->Add(browse, 0, wxALIGN_CENTER_VERTICAL);
+
+    FolderRow& row = m_folder_rows[key];
+    // A folder whose empty value turns its feature off has a button to empty it again.
+    if (!clear_tooltip.IsEmpty()) {
+        row.clear = new Button(m_parent, _L("Clear"));
+        row.clear->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
+        // Narrower than a Parameter button's 120 DIP (it still grows to fit its label), so that
+        // Browse, Clear and the path fit in the control column as Browse and the path do alone.
+        row.clear->SetMinSize(FromDIP(wxSize(60, 26)));
+        row.clear->SetToolTip(clear_tooltip);
+        row.clear->SetName(key + "_clear");
+        row.clear->Enable(!path.IsEmpty());
+        row.clear->Bind(wxEVT_BUTTON, [this, key](auto& e) {
+            app_config->set(key, "");
+            Ops::apply_preference(key);
+        });
+        m_sizer->Add(row.clear, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(5));
+    }
+
     m_sizer->Add(m_staticTextPath , 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(10));
-    m_download_path_text = m_staticTextPath;
-    m_download_path_row  = m_sizer;
+    row.text = m_staticTextPath;
+    row.row  = m_sizer;
 
     return m_sizer;
 }
 
-void PreferencesDialog::show_download_path()
+void PreferencesDialog::show_folder(const std::string& key)
 {
-    if (m_download_path_text == nullptr)
+    const auto it = m_folder_rows.find(key);
+    if (it == m_folder_rows.end())
         return;
-    const wxString path = wxString::FromUTF8(app_config->get("download_path"));
-    m_download_path_text->SetLabelText(path);
-    m_download_path_text->SetToolTip(path);
-    m_download_path_row->Layout();
+    const FolderRow& row  = it->second;
+    const wxString   path = wxString::FromUTF8(app_config->get(key));
+    row.text->SetLabelText(path);
+    row.text->SetToolTip(path);
+    if (row.clear != nullptr)
+        row.clear->Enable(!path.IsEmpty());
+    row.row->Layout();
 }
 
 // Wrap widths of the AI features texts, in DIP: the introduction spans the page, the server status
@@ -2267,7 +2294,10 @@ wxBoxSizer* PreferencesDialog::create_own_row(wxFlexGridSizer* g_sizer, const Op
     if (p.key == "max_recent_count")
         return create_item_input(label, "", tooltip, p.key, [key = p.key](wxString) { Ops::apply_preference(key); });
     if (p.key == "download_path")
-        return create_item_downloads(label, tooltip);
+        return create_item_folder(label, tooltip, p.key, _L("Choose folder for downloaded items"), _L("Choose Download Directory"));
+    if (p.key == UserModels::FOLDER_KEY)
+        return create_item_folder(label, tooltip, p.key, _L("Choose the folder whose models the \"Add User Models\" menu lists"),
+                                  _L("Choose User Models Folder"), _L("Stop listing a folder and hide the \"Add User Models\" menu"));
     if (p.key == "auto_slice_after_change")
         return create_item_auto_reslice(label, tooltip, tooltip_of(preference("auto_slice_change_delay_seconds")));
     if (p.key == "camera_orbit_mult")

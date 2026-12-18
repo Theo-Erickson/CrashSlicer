@@ -15,6 +15,7 @@
 #include "slic3r/GUI/Mcp/McpOptions.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Preferences.hpp"
+#include "slic3r/GUI/UserModels.hpp"
 #include "slic3r/GUI/WebViewDialog.hpp"
 #include "slic3r/plugin/host/PluginPages.hpp"
 
@@ -252,6 +253,19 @@ std::vector<Preference> build_table()
     Preference& downloads = t.text("download_path", L("Downloads folder"), {L("Target folder for downloaded items")});
     downloads.own_row     = true; // a folder picker
     downloads.folder      = true;
+
+    //// FILES > User models
+    // Off while the folder is empty, its default: the "Add User Models" menu is shown only once a folder is chosen.
+    t.section(kFiles, L("User models"));
+    Preference& user_models = t.text(UserModels::FOLDER_KEY, L("User models folder"),
+                                     {L("The models in this folder, and in its subfolders, are listed in the \"Add User Models\" menu "
+                                        "when you right-click the plate or an empty space in the 3D view."),
+                                      L("Leave it empty to hide the menu.")});
+    user_models.own_row = true; // a folder picker with a Clear button
+    user_models.folder  = true;
+    t.number(UserModels::MAX_ITEMS_KEY, L("Maximum models per menu"), 1, 100,
+                                           {L("The most models the \"Add User Models\" menu lists from one folder. "
+                                              "When a folder holds more, the menu offers to open it.")});
 
     //// FILES > File import
     t.section(kFiles, L("File import"));
@@ -936,12 +950,13 @@ void apply_preference(const std::string& key)
         long interval = 0;
         wxString::FromUTF8(config.get(key)).ToLong(&interval);
         Slic3r::set_backup_interval(config.get_bool("backup_switch") ? interval : 0);
-    } else if (key == "download_path") {
+    } else if (key == "download_path" || key == UserModels::FOLDER_KEY) {
         // The open Preferences dialog shows the folder in its row. Its Browse button is what reaches it: a call that
-        // writes the folder cannot run while the dialog, which is modal, is open.
+        // writes the folder cannot run while the dialog, which is modal, is open. The user models menu reads its folder
+        // each time it opens, so it needs nothing more.
         for (wxWindow* window : wxTopLevelWindows)
             if (auto* dialog = dynamic_cast<PreferencesDialog*>(window))
-                dialog->show_download_path();
+                dialog->show_folder(key);
     } else if (key == "dark_color_mode") {
         app.Update_dark_mode_flag();
 #ifdef _MSW_DARK_MODE
