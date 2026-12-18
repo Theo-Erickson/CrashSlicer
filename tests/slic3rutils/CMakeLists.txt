@@ -94,6 +94,7 @@ add_executable(${_TEST_NAME}_tests
     test_hint_notification.cpp
     test_imgui_wrapper.cpp
     test_user_manager.cpp
+    test_user_models.cpp
     test_sequential_clearance.cpp
     test_object_list.cpp
     test_geometry_import.cpp

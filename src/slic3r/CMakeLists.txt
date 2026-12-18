@@ -356,6 +356,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/GUI.cpp
     GUI/GUI_Factories.cpp
     GUI/GUI_Factories.hpp
+    GUI/UserModels.cpp
+    GUI/UserModels.hpp
     GUI/GUI_Geometry.cpp
     GUI/GUI_Geometry.hpp
     GUI/GUI.hpp
