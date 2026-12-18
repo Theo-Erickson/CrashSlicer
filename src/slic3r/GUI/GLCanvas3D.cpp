@@ -4837,7 +4837,7 @@ void GLCanvas3D::on_idle(wxIdleEvent& evt)
             schedule_extra_frame(wait_ms); // the timer fired early
         else {
             m_units_preview_waiting = false;
-            m_dirty = true;
+            on_units_shown_changed();
         }
     }
 
@@ -5098,9 +5098,9 @@ bool GLCanvas3D::handle_shortcut(const KeyChord& chord)
         break;
     case Shortcut::ToggleUnits:
         // The same setting as Preferences > Units, stored as "1"/"0" as Preferences stores it, since some
-        // readers compare the text. The panels that show lengths read it when they draw.
+        // readers compare the text.
         wxGetApp().app_config->set("use_inches", wxGetApp().app_config->get_bool("use_inches") ? "0" : "1");
-        m_dirty = true;
+        on_units_shown_changed();
         break;
     case Shortcut::GoToLayer:
         if (!m_gizmos.is_enabled()) {
@@ -5246,7 +5246,14 @@ void GLCanvas3D::stop_units_preview()
     const bool shown = manipulation.is_units_preview_shown();
     m_units_preview_waiting = false;
     if (manipulation.stop_units_preview() && shown)
-        m_dirty = true;
+        on_units_shown_changed();
+}
+
+void GLCanvas3D::on_units_shown_changed()
+{
+    m_dirty = true;
+    // The panels read the units as they draw, but the object info box holds its text until it is built again.
+    wxGetApp().plater()->refresh_object_info();
 }
 
 void GLCanvas3D::on_key(wxKeyEvent& evt)

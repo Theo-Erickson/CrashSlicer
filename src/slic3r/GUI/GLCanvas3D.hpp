@@ -1465,6 +1465,8 @@ public:
     // Alt is released or another key is pressed with it (GizmoObjectManipulation::start_units_preview()).
     void update_units_preview(const wxKeyEvent& evt, bool imgui_claimed);
     void stop_units_preview();
+    // Draws the Move and Scale panels and the object info box again in the units they now show.
+    void on_units_shown_changed();
     // Runs the Plater/Preview shortcut bound to chord, swallowing auto-repeats of one-shot
     // shortcuts; false when nothing is bound.
     bool handle_shortcut(const KeyChord& chord);

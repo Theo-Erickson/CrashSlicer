@@ -142,6 +142,9 @@ public:
     // Milliseconds until a started preview shows: 0 once it shows, or when none runs.
     int         units_preview_wait_ms() const;
     bool        is_units_preview_shown() const { return m_units_preview_start && units_preview_wait_ms() == 0; }
+    // The units the Move and Scale panels and the object info box show: Preferences > Units, or the other
+    // system while the preview shows.
+    bool        imperial_units_shown() const;
 
     void        set_dirty() { m_dirty = true; }
 	// Called from the App to update the UI if dirty.

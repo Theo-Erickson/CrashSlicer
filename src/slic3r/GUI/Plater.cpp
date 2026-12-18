@@ -24946,7 +24946,8 @@ void Plater::show_object_info()
         notify_manager->bbl_close_objectsinfo_notification();
         return;
     }
-    bool imperial_units = wxGetApp().app_config->get("use_inches") == "1";
+    // The units of the Move and Scale panels, so that holding Alt previews the other units here too.
+    bool imperial_units = get_view3D_canvas3D()->get_gizmos_manager().get_object_manipulation().imperial_units_shown();
     double koef = imperial_units ? GizmoObjectManipulation::mm_to_in : 1.0f;
 
     ModelVolume* vol = nullptr;
@@ -25007,6 +25008,13 @@ void Plater::show_object_info()
     info_manifold = "<Error>" + info_manifold + "</Error>";
     info_text += into_u8(info_manifold);
     notify_manager->bbl_show_objectsinfo_notification(info_text, non_manifold_edges > 0, !(p->current_panel == p->view3D));
+}
+
+void Plater::refresh_object_info()
+{
+    // Showing the box again brings back one the user closed, so only one that is open is built again.
+    if (get_notification_manager()->has_notification_of_type(NotificationType::BBLObjectInfo))
+        show_object_info();
 }
 
 void Plater::post_process_string_object_exception(StringObjectException &err)

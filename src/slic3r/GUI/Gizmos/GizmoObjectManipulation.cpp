@@ -102,7 +102,7 @@ void GizmoObjectManipulation::UpdateAndShow(const bool show)
 
 void GizmoObjectManipulation::update_ui_from_settings()
 {
-    const bool imperial = wxGetApp().app_config->get_bool("use_inches") != is_units_preview_shown();
+    const bool imperial = imperial_units_shown();
     if (m_imperial_units != imperial) {
         m_imperial_units = imperial;
 
@@ -124,6 +124,11 @@ bool GizmoObjectManipulation::start_units_preview()
 bool GizmoObjectManipulation::stop_units_preview()
 {
     return std::exchange(m_units_preview_start, std::nullopt).has_value();
+}
+
+bool GizmoObjectManipulation::imperial_units_shown() const
+{
+    return wxGetApp().app_config->get_bool("use_inches") != is_units_preview_shown();
 }
 
 int GizmoObjectManipulation::units_preview_wait_ms() const
