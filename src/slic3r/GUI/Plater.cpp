@@ -24981,8 +24981,10 @@ void Plater::show_object_info()
     }
 
     //Vec3d size = vol ? vol->mesh().transformed_bounding_box(t).size() : model_object->instance_bounding_box(inst_idx).size();
+    // Inches to three decimals, a thousandth of an inch being finer than a printer can place.
+    const auto inches = [](double value) { return (boost::format("%.3f") % value).str(); };
     if (imperial_units)
-        info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% in\n"))) %(size(0)*koef) %(size(1)*koef) %(size(2)*koef)).str();
+        info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% in\n"))) % inches(size(0) * koef) % inches(size(1) * koef) % inches(size(2) * koef)).str();
     else
         info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% mm\n"))) %size(0) %size(1) %size(2)).str();
 
@@ -24992,7 +24994,7 @@ void Plater::show_object_info()
         volume_val *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
     volume_val = volume_val * pow(koef,3);
     if (imperial_units)
-        info_text += (boost::format(_utf8(L("Volume: %1% in³\n"))) %volume_val).str();
+        info_text += (boost::format(_utf8(L("Volume: %1% in³\n"))) % inches(volume_val)).str();
     else
         info_text += (boost::format(_utf8(L("Volume: %1% mm³\n"))) %volume_val).str();
     info_text += (boost::format(_utf8(L("Triangles: %1%\n"))) %face_count).str();
