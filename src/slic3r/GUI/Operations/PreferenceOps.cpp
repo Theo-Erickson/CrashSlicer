@@ -143,6 +143,9 @@ std::vector<Preference> build_table()
     language.own_row     = true; // the languages are the translations installed
     // The dialog's labels add the units to the translated names.
     t.choice("use_inches", L("Units"), {{"0", "Metric (mm, g)"}, {"1", "Imperial (in, oz)"}}).own_row = true;
+    t.checkbox("show_other_units_on_hover", L("Show the other units on hover"),
+               {L("Pointing at a length, volume or weight in the 3D view's panels, the object info box or the Preview's "
+                  "legend shows it in the other unit system too.")});
     t.choice("default_page", L("Default page"), {{"0", L("Home")}, {"1", L("Prepare")}}, {L("Set the page opened on startup.")});
     t.checkbox("single_instance", L("Allow only one OrcaSlicer instance"),
 #if __APPLE__
