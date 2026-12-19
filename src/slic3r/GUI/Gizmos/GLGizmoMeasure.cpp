@@ -1,6 +1,7 @@
 #include "GLGizmoMeasure.hpp"
 #include "slic3r/GUI/SyntheticInput.hpp"
 #include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/OtherUnits.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/Shortcuts.hpp"
@@ -1957,12 +1958,20 @@ void GLGizmoMeasure::show_distance_xyz_ui()
     if (m_measure_mode == EMeasureMode::ONLY_MEASURE) {
         m_imgui->text(_u8L("Measure"));
     }
-    auto add_measure_row_to_table = [this](const std::string &col_1, const ImVec4 &col_1_color, const std::string &col_2, const ImVec4 &col_2_color) {
+    // metric_lengths: the lengths col_2 shows, in mm, which the hover tooltip writes in the other units.
+    auto add_measure_row_to_table = [this](const std::string &col_1, const ImVec4 &col_1_color, const std::string &col_2, const ImVec4 &col_2_color,
+                                           const std::vector<double> &metric_lengths = {}) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
         m_imgui->text_colored(col_1_color, col_1);
         ImGui::TableSetColumnIndex(1);
         m_imgui->text_colored(col_2_color, col_2);
+        if (!metric_lengths.empty() && other_units_hovered()) {
+            std::string text;
+            for (const double length : metric_lengths)
+                text += (text.empty() ? "" : ", ") + other_units_text(length, Quantity::Length, m_use_inches);
+            show_other_units_tooltip(text);
+        }
         ImGui::TableSetColumnIndex(2);
         if (m_imgui->image_button(m_is_dark_mode ? ImGui::ClipboardBtnDarkIcon : ImGui::ClipboardBtnIcon, _L("Copy to clipboard"), "Copy to clipboard")) {
             wxTheClipboard->Open();
@@ -1984,6 +1993,7 @@ void GLGizmoMeasure::show_distance_xyz_ui()
             ImGui::PushItemWidth(m_input_size_max);
             m_imgui->disabled_begin(volume || !m_can_set_xyz_distance); // ORCA disable only input box othervise axis colors rendered dimmed
             ImGui::BBLInputDouble("##measure_distance_x", &m_buffered_distance[0], 0.0f, 0.0f, "%.2f");
+            other_units_tooltip(m_use_inches ? m_buffered_distance[0] * GizmoObjectManipulation::in_to_mm : m_buffered_distance[0], Quantity::Length, m_use_inches);
             m_imgui->disabled_end();
 
             ImGui::TableNextRow();
@@ -1992,6 +2002,7 @@ void GLGizmoMeasure::show_distance_xyz_ui()
             ImGui::TableSetColumnIndex(1);
             m_imgui->disabled_begin(volume || !m_can_set_xyz_distance); // ORCA disable only input box othervise axis colors rendered dimmed
             ImGui::BBLInputDouble("##measure_distance_y", &m_buffered_distance[1], 0.0f, 0.0f, "%.2f");
+            other_units_tooltip(m_use_inches ? m_buffered_distance[1] * GizmoObjectManipulation::in_to_mm : m_buffered_distance[1], Quantity::Length, m_use_inches);
             m_imgui->disabled_end();
 
             ImGui::TableNextRow();
@@ -2000,6 +2011,7 @@ void GLGizmoMeasure::show_distance_xyz_ui()
             ImGui::TableSetColumnIndex(1);
             m_imgui->disabled_begin(volume || !(m_same_model_object && m_can_set_xyz_distance)); // ORCA disable only input box othervise axis colors rendered dimmed
             ImGui::BBLInputDouble("##measure_distance_z", &m_buffered_distance[2], 0.0f, 0.0f, "%.2f");
+            other_units_tooltip(m_use_inches ? m_buffered_distance[2] * GizmoObjectManipulation::in_to_mm : m_buffered_distance[2], Quantity::Length, m_use_inches);
             m_imgui->disabled_end();
         //}
         //m_imgui->disabled_end();
@@ -2040,7 +2052,7 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 if (m_use_inches) distance = GizmoObjectManipulation::mm_to_in * distance;
                 ImGui::PushID("ClipboardDistanceInfinite");
                 add_measure_row_to_table(show_strict ? _u8L("Perpendicular distance") : _u8L("Distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units,
-                                            ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                                            ImGui::GetStyleColorVec4(ImGuiCol_Text), {measure.distance_infinite->dist});
                 ++measure_row_count;
                 ImGui::PopID();
             }
@@ -2052,7 +2064,8 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 if (m_use_inches)
                     distance = GizmoObjectManipulation::mm_to_in * distance;
                 ImGui::PushID("ClipboardDistanceStrict");
-                add_measure_row_to_table(_u8L("Direct distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units, ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                add_measure_row_to_table(_u8L("Direct distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units, ImGui::GetStyleColorVec4(ImGuiCol_Text),
+                                         {measure.distance_strict->dist});
                 ++measure_row_count;
                 ImGui::PopID();
             }
@@ -2061,7 +2074,9 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 if (m_use_inches) distance = GizmoObjectManipulation::mm_to_in * distance;
                 if (measure.distance_xyz->norm() > EPSILON) {
                     ImGui::PushID("ClipboardDistanceXYZ");
-                    add_measure_row_to_table(_u8L("Distance XYZ"), ImGuiWrapper::COL_ORCA, format_vec3(distance), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                    const Vec3d& xyz = *measure.distance_xyz;
+                    add_measure_row_to_table(_u8L("Distance XYZ"), ImGuiWrapper::COL_ORCA, format_vec3(distance), ImGui::GetStyleColorVec4(ImGuiCol_Text),
+                                             {xyz.x(), xyz.y(), xyz.z()});
                     ++measure_row_count;
                     ImGui::PopID();
                 }

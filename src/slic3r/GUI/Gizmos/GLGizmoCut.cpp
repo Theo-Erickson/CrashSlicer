@@ -29,6 +29,7 @@
 #include <imgui.h>
 #include <vector>
 #include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/OtherUnits.hpp"
 #include "slic3r/GUI/SceneRaycaster.hpp"
 #include <memory>
 #include <optional>
@@ -623,6 +624,7 @@ bool GLGizmoCut3D::render_double_input(const std::string& label, double& value_i
         value *= GizmoObjectManipulation::mm_to_in;
     double old_val = value;
     ImGui::InputDouble(("##" + label).c_str(), &value, 0.0f, 0.0f, "%.2f", ImGuiInputTextFlags_CharsDecimal);
+    other_units_tooltip(value_in, Quantity::Length, m_imperial_units);
 
     ImGui::SameLine();
     m_imgui->text(m_imperial_units ? _L_CONTEXT("in", "inches") : _L("mm"));
@@ -673,6 +675,9 @@ bool GLGizmoCut3D::render_slider_two_input(const std::string& label, float& valu
     ImGui::SameLine(left_width);
     ImGui::PushItemWidth(first_input_width);
     ImGui::BBLDragFloat(("##input_" + label).c_str(), &value, 0.05f, min_size, mean_size, format.c_str());
+    // A negative value is unset and shows nothing.
+    if (value_in >= 0.f)
+        other_units_tooltip(value_in, Quantity::Length, m_imperial_units);
 
     value_in = value * float(m_imperial_units ? GizmoObjectManipulation::in_to_mm : 1.0);
 
@@ -695,6 +700,8 @@ bool GLGizmoCut3D::render_slider_two_input(const std::string& label, float& valu
     ImGui::SameLine(left_width);
     ImGui::PushItemWidth(second_input_width);
     ImGui::BBLDragFloat(("##tolerance_input_" + label).c_str(), &tolerance, 0.05f, min_tolerance, max_tolerance_v, format.c_str());
+    if (tolerance_in >= 0.f)
+        other_units_tooltip(tolerance_in, Quantity::Length, m_imperial_units);
 
     tolerance_in = tolerance * float(m_imperial_units ? GizmoObjectManipulation::in_to_mm : 1.0);
 
