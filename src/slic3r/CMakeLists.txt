@@ -579,6 +579,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/OpenGLManager.hpp
     GUI/OptionsGroup.cpp
     GUI/OptionsGroup.hpp
+    GUI/OtherUnits.cpp
+    GUI/OtherUnits.hpp
     GUI/OptionStateRegistry.hpp
     GUI/OptionStateRegistry.cpp
     GUI/ParamsDialog.cpp

@@ -3,6 +3,7 @@
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
+#include "slic3r/GUI/OtherUnits.hpp"
 #include "slic3r/GUI/Shortcuts.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/Gizmos/GizmoObjectManipulation.hpp"
@@ -2669,15 +2670,18 @@ template<> bool imgui_input(const char *label, double *v, double step, double st
 
 template<typename T> 
 bool GLGizmoEmboss::rev_input(const std::string &name, T &value, const T *default_value,
-    const std::string &undo_tooltip, T step, T step_fast, const char *format, ImGuiInputTextFlags flags) const
+    const std::string &undo_tooltip, T step, T step_fast, const char *format, ImGuiInputTextFlags flags,
+    const std::function<void()> &after_input) const
 {
     // draw offseted input
     auto draw_offseted_input = [this, &offset = m_gui_cfg->input_offset, &width = m_gui_cfg->input_width,
-                                &name, &value, &step, &step_fast, format, flags](){
+                                &name, &value, &step, &step_fast, format, flags, &after_input](){
         ImGui::SameLine(offset);
         ImGui::SetNextItemWidth(width);
         bool changed = imgui_input(("##" + name).c_str(),
             &value, step, step_fast, format, flags);
+        if (after_input)
+            after_input();
         m_imgui->request_frames_while_held(); // ORCA auto-repeat of the +/- buttons
         return changed;
     };
@@ -2710,7 +2714,10 @@ bool GLGizmoEmboss::rev_input_mm(const std::string          &name,
     if (scale.has_value())        
         value_ *= *scale;
     bool use_correction = use_inch || scale.has_value();
-    if (rev_input(name, use_correction ? value_ : value, default_value_ptr, undo_tooltip, step, step_fast, format)) {
+    // The size shown, in mm, takes the scale of the object into account as the shown value does.
+    const double shown_mm = double(value) * scale.value_or(1.f);
+    const auto   hover    = [shown_mm, use_inch]() { other_units_tooltip(shown_mm, Quantity::Length, use_inch); };
+    if (rev_input(name, use_correction ? value_ : value, default_value_ptr, undo_tooltip, step, step_fast, format, 0, hover)) {
         if (use_correction) {
             value = value_;
             if (use_inch)
@@ -3111,7 +3118,9 @@ void GLGizmoEmboss::draw_advanced()
     if (radius_changed || ImGui::IsItemActive())
         m_arc_radius_typed = shown_radius;
     if (ImGui::IsItemHovered() && !font_prop.per_glyph)
-        m_imgui->tooltip(_u8L("The radius of that circle. A negative radius bends the text the other way."), m_gui_cfg->max_tooltip_width);
+        m_imgui->tooltip(with_other_units(_u8L("The radius of that circle. A negative radius bends the text the other way."),
+                                          arc_radius * m_scale_height.value_or(1.f), Quantity::Length, use_inch),
+                         m_gui_cfg->max_tooltip_width);
     tooltip_when_disabled();
     std::optional<float> radius_edit; // [in mm]
     if (ImGui::IsItemDeactivatedAfterEdit()) {

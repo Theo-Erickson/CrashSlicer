@@ -900,6 +900,8 @@ private:
     bool m_dirty;
     // A frame is needed, and only for the overlay.
     bool m_overlay_dirty{ false };
+    // A units preview was started and waits to show (see on_idle()).
+    bool m_units_preview_waiting{ false };
     bool m_initialized;
     //BBS: add flag to controll rendering
     bool m_render_preview{ true };
@@ -1495,6 +1497,12 @@ public:
     void on_key(wxKeyEvent& evt);
     // Sends a key-up for each modifier still held, whose own key-up is sent to the window that takes the focus.
     void release_held_modifiers();
+    // Starts the units preview of the Move and Scale panels when Alt is pressed in the 3D view, and stops it when
+    // Alt is released or another key is pressed with it (GizmoObjectManipulation::start_units_preview()).
+    void update_units_preview(const wxKeyEvent& evt, bool imgui_claimed);
+    void stop_units_preview();
+    // Draws the Move and Scale panels and the object info box again in the units they now show.
+    void on_units_shown_changed();
     // Runs the Plater/Preview shortcut bound to chord, swallowing auto-repeats of one-shot
     // shortcuts; false when nothing is bound.
     bool handle_shortcut(const KeyChord& chord);

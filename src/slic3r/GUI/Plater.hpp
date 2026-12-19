@@ -1104,6 +1104,8 @@ public:
     void update_slicing_context_to_current_partplate();
     //BBS: show object info
     void show_object_info();
+    // Builds the object info box again when it is open, as when the units it shows change.
+    void refresh_object_info();
     //BBS
     //BBS: post process string object exception strings by warning types
     void post_process_string_object_exception(StringObjectException &err);

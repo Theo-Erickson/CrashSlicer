@@ -423,7 +423,8 @@ public:
     void bbl_close_plugin_install_notification();
 
 	//BBS--Objects Info
-	void bbl_show_objectsinfo_notification(const std::string &text, bool is_warning, bool is_hidden);
+	// hover_text, when given, is shown as a tooltip while the pointer is over the box.
+	void bbl_show_objectsinfo_notification(const std::string &text, bool is_warning, bool is_hidden, const std::string &hover_text = {});
     void bbl_close_objectsinfo_notification();
 
     void bbl_show_seqprintinfo_notification(const std::string &text);
@@ -474,6 +475,8 @@ private:
 		int                      sub_msg_id {-1};
 		std::string        ori_text;
         bool                use_warn_color { false };
+		// Shown as a tooltip while the pointer is over the notification, when not empty.
+		std::string              hover_text;
 	};
 
 	// Cache of IDs to identify and reuse ImGUI windows.

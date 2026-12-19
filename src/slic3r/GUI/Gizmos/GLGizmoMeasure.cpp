@@ -1,6 +1,7 @@
 #include "GLGizmoMeasure.hpp"
 #include "slic3r/GUI/SyntheticInput.hpp"
 #include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/OtherUnits.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/Shortcuts.hpp"
@@ -47,6 +48,7 @@
 #include "slic3r/GUI/3DScene.hpp"
 #include "slic3r/GUI/GLShader.hpp"
 #include "slic3r/GUI/OpenGLManager.hpp"
+#include "slic3r/GUI/GUI_Colors.hpp"
 #include "slic3r/GUI/GUI_Geometry.hpp"
 #include <tbb/parallel_for.h>
 
@@ -69,6 +71,7 @@
 
 namespace Slic3r {
 namespace GUI {
+
 std::string GLGizmoMeasure::format_double(double value)
 {
     char buf[1024];
@@ -970,11 +973,12 @@ void GLGizmoMeasure::on_render()
     auto hover_selection_color = [this]() {
       return ((m_mode == EMode::PointSelection && !m_selected_features.first.feature.has_value()) ||
               (m_mode != EMode::PointSelection && (!m_selected_features.first.feature.has_value() || *m_curr_feature == *m_selected_features.first.feature))) ?
-          SELECTED_1ST_COLOR : SELECTED_2ND_COLOR;
+          selected_1st_color() : selected_2nd_color();
     };
 
     auto hovering_color = [this, hover_selection_color]() {
-        return (m_mode == EMode::PointSelection) ? HOVER_COLOR : hover_selection_color();
+        // ORCA: brighter version of the selection color
+        return (m_mode == EMode::PointSelection) ? lerp(hover_selection_color(), ColorRGBA::WHITE(), 0.6f) : hover_selection_color();
     };
 
     if (m_curr_feature.has_value()) {
@@ -1015,9 +1019,9 @@ void GLGizmoMeasure::on_render()
             case Measure::SurfaceFeatureType::Circle:
             {
                 if (m_selected_features.first.is_center && m_curr_feature == m_selected_features.first.source)
-                    colors = { SELECTED_1ST_COLOR, NEUTRAL_COLOR };
+                    colors = { selected_1st_color(), NEUTRAL_COLOR };
                 else if (m_selected_features.second.is_center && m_curr_feature == m_selected_features.second.source)
-                    colors = { SELECTED_2ND_COLOR, NEUTRAL_COLOR };
+                    colors = { selected_2nd_color(), NEUTRAL_COLOR };
                 else
                     colors = { hovering_color(), hovering_color() };
                 break;
@@ -1042,18 +1046,18 @@ void GLGizmoMeasure::on_render()
         if (m_hover_id == SEL_SPHERE_1_ID && (m_selected_features.first.is_center || is_feature_with_center(*m_selected_features.first.feature))) {
             // hovering over a center
             feature_to_render = m_selected_features.first.source;
-            colors = { NEUTRAL_COLOR, SELECTED_1ST_COLOR };
+            colors = { NEUTRAL_COLOR, selected_1st_color() };
             requires_raycaster_update = true;
         }
         else if (is_feature_with_center(*m_selected_features.first.feature)) {
             // hovering over a feature with center
             feature_to_render = m_selected_features.first.feature;
-            colors = { SELECTED_1ST_COLOR, NEUTRAL_COLOR };
+            colors = { selected_1st_color(), NEUTRAL_COLOR };
             requires_raycaster_update = true;
         }
         else {
             feature_to_render = m_selected_features.first.feature;
-            colors = { SELECTED_1ST_COLOR };
+            colors = { selected_1st_color() };
             requires_raycaster_update = m_selected_features.first.feature->get_type() == Measure::SurfaceFeatureType::Point;
         }
 
@@ -1076,18 +1080,18 @@ void GLGizmoMeasure::on_render()
         if (m_hover_id == SEL_SPHERE_2_ID && (m_selected_features.second.is_center || is_feature_with_center(*m_selected_features.second.feature))) {
             // hovering over a center
             feature_to_render = m_selected_features.second.source;
-            colors = { NEUTRAL_COLOR, SELECTED_2ND_COLOR };
+            colors = { NEUTRAL_COLOR, selected_2nd_color() };
             requires_raycaster_update = true;
         }
         else if (is_feature_with_center(*m_selected_features.second.feature)) {
             // hovering over a feature with center
             feature_to_render = m_selected_features.second.feature;
-            colors = { SELECTED_2ND_COLOR, NEUTRAL_COLOR };
+            colors = { selected_2nd_color(), NEUTRAL_COLOR };
             requires_raycaster_update = true;
         }
         else {
             feature_to_render = m_selected_features.second.feature;
-            colors = { SELECTED_2ND_COLOR };
+            colors = { selected_2nd_color() };
             requires_raycaster_update = m_selected_features.second.feature->get_type() == Measure::SurfaceFeatureType::Point;
         }
 
@@ -1718,11 +1722,11 @@ void GLGizmoMeasure::render_dimensioning()
             !(m_measure_mode == EMeasureMode::ONLY_ASSEMBLY && m_assembly_mode == AssemblyMode::FACE_FACE)) {
             auto x_to = dap.from;
             x_to[0]   = dap.to[0];
-            point_point(dap.from, x_to, x_to[0] - dap.from[0], ColorRGBA::RED(), false, false);
+            point_point(dap.from, x_to, x_to[0] - dap.from[0], ui_colors().axes[X], false, false); // ORCA match axis color
             auto y_to = x_to;
             y_to[1]   = dap.to[1];
-            point_point(x_to, y_to, y_to[1] - x_to[1], ColorRGBA::GREEN(), false, false);
-            point_point(y_to, dap.to, dap.to[2] - y_to[2], ColorRGBA::BLUE(), false, false);
+            point_point(x_to, y_to, y_to[1] - x_to[1], ui_colors().axes[Y], false, false);         // ORCA match axis color
+            point_point(y_to, dap.to, dap.to[2] - y_to[2], ui_colors().axes[Z], false, false);     // ORCA match axis color
         }
 
         point_point(dap.from, dap.to, dap.dist, ColorRGBA::WHITE());
@@ -1887,7 +1891,7 @@ void GLGizmoMeasure::show_selection_ui()
                 m_imgui->text(_u8L("Select 2 points or circles on objects and\nspecify distance between them.")); // tip
             }
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGuiWrapper::to_ImVec4(SELECTED_1ST_COLOR));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGuiWrapper::to_ImVec4(selected_1st_color()));
         if (m_measure_mode == EMeasureMode::ONLY_ASSEMBLY) {
             if (m_assembly_mode == AssemblyMode::FACE_FACE) {
                 m_imgui->text(_u8L("Face 1 (Fixed)"));
@@ -1913,7 +1917,7 @@ void GLGizmoMeasure::show_selection_ui()
         auto        feature_second_text        = format_item_text(m_selected_features.second);
         const float feature_second_text_length = ImGui::CalcTextSize((_u8L(feature_second_text)).c_str()).x;
         ImGui::AlignTextToFramePadding();
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGuiWrapper::to_ImVec4(SELECTED_2ND_COLOR));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGuiWrapper::to_ImVec4(selected_2nd_color()));
         if (m_measure_mode == EMeasureMode::ONLY_ASSEMBLY) {
             if (m_assembly_mode == AssemblyMode::FACE_FACE) {
                 m_imgui->text(_u8L("Face 2 (Moving)"));
@@ -1954,12 +1958,20 @@ void GLGizmoMeasure::show_distance_xyz_ui()
     if (m_measure_mode == EMeasureMode::ONLY_MEASURE) {
         m_imgui->text(_u8L("Measure"));
     }
-    auto add_measure_row_to_table = [this](const std::string &col_1, const ImVec4 &col_1_color, const std::string &col_2, const ImVec4 &col_2_color) {
+    // metric_lengths: the lengths col_2 shows, in mm, which the hover tooltip writes in the other units.
+    auto add_measure_row_to_table = [this](const std::string &col_1, const ImVec4 &col_1_color, const std::string &col_2, const ImVec4 &col_2_color,
+                                           const std::vector<double> &metric_lengths = {}) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
         m_imgui->text_colored(col_1_color, col_1);
         ImGui::TableSetColumnIndex(1);
         m_imgui->text_colored(col_2_color, col_2);
+        if (!metric_lengths.empty() && other_units_hovered()) {
+            std::string text;
+            for (const double length : metric_lengths)
+                text += (text.empty() ? "" : ", ") + other_units_text(length, Quantity::Length, m_use_inches);
+            show_other_units_tooltip(text);
+        }
         ImGui::TableSetColumnIndex(2);
         if (m_imgui->image_button(m_is_dark_mode ? ImGui::ClipboardBtnDarkIcon : ImGui::ClipboardBtnIcon, _L("Copy to clipboard"), "Copy to clipboard")) {
             wxTheClipboard->Open();
@@ -1976,27 +1988,30 @@ void GLGizmoMeasure::show_distance_xyz_ui()
             bool volume = m_hit_different_volumes.size() == 1;
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            m_imgui->text_colored(ImGuiWrapper::to_ImVec4(ColorRGBA::X()), "X:"); // ORCA match axis color
+            m_imgui->text_colored(ImGuiWrapper::to_ImVec4(ui_colors().axes[X]), "X:"); // ORCA match axis color
             ImGui::TableSetColumnIndex(1);
             ImGui::PushItemWidth(m_input_size_max);
             m_imgui->disabled_begin(volume || !m_can_set_xyz_distance); // ORCA disable only input box othervise axis colors rendered dimmed
             ImGui::BBLInputDouble("##measure_distance_x", &m_buffered_distance[0], 0.0f, 0.0f, "%.2f");
+            other_units_tooltip(m_use_inches ? m_buffered_distance[0] * GizmoObjectManipulation::in_to_mm : m_buffered_distance[0], Quantity::Length, m_use_inches);
             m_imgui->disabled_end();
 
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            m_imgui->text_colored(ImGuiWrapper::to_ImVec4(ColorRGBA::Y()), "Y:"); // ORCA match axis color
+            m_imgui->text_colored(ImGuiWrapper::to_ImVec4(ui_colors().axes[Y]), "Y:"); // ORCA match axis color
             ImGui::TableSetColumnIndex(1);
             m_imgui->disabled_begin(volume || !m_can_set_xyz_distance); // ORCA disable only input box othervise axis colors rendered dimmed
             ImGui::BBLInputDouble("##measure_distance_y", &m_buffered_distance[1], 0.0f, 0.0f, "%.2f");
+            other_units_tooltip(m_use_inches ? m_buffered_distance[1] * GizmoObjectManipulation::in_to_mm : m_buffered_distance[1], Quantity::Length, m_use_inches);
             m_imgui->disabled_end();
 
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            m_imgui->text_colored(ImGuiWrapper::to_ImVec4(ColorRGBA::Z()), "Z:"); // ORCA match axis color
+            m_imgui->text_colored(ImGuiWrapper::to_ImVec4(ui_colors().axes[Z]), "Z:"); // ORCA match axis color
             ImGui::TableSetColumnIndex(1);
             m_imgui->disabled_begin(volume || !(m_same_model_object && m_can_set_xyz_distance)); // ORCA disable only input box othervise axis colors rendered dimmed
             ImGui::BBLInputDouble("##measure_distance_z", &m_buffered_distance[2], 0.0f, 0.0f, "%.2f");
+            other_units_tooltip(m_use_inches ? m_buffered_distance[2] * GizmoObjectManipulation::in_to_mm : m_buffered_distance[2], Quantity::Length, m_use_inches);
             m_imgui->disabled_end();
         //}
         //m_imgui->disabled_end();
@@ -2037,7 +2052,7 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 if (m_use_inches) distance = GizmoObjectManipulation::mm_to_in * distance;
                 ImGui::PushID("ClipboardDistanceInfinite");
                 add_measure_row_to_table(show_strict ? _u8L("Perpendicular distance") : _u8L("Distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units,
-                                            ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                                            ImGui::GetStyleColorVec4(ImGuiCol_Text), {measure.distance_infinite->dist});
                 ++measure_row_count;
                 ImGui::PopID();
             }
@@ -2049,7 +2064,8 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 if (m_use_inches)
                     distance = GizmoObjectManipulation::mm_to_in * distance;
                 ImGui::PushID("ClipboardDistanceStrict");
-                add_measure_row_to_table(_u8L("Direct distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units, ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                add_measure_row_to_table(_u8L("Direct distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units, ImGui::GetStyleColorVec4(ImGuiCol_Text),
+                                         {measure.distance_strict->dist});
                 ++measure_row_count;
                 ImGui::PopID();
             }
@@ -2058,7 +2074,9 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 if (m_use_inches) distance = GizmoObjectManipulation::mm_to_in * distance;
                 if (measure.distance_xyz->norm() > EPSILON) {
                     ImGui::PushID("ClipboardDistanceXYZ");
-                    add_measure_row_to_table(_u8L("Distance XYZ"), ImGuiWrapper::COL_ORCA, format_vec3(distance), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                    const Vec3d& xyz = *measure.distance_xyz;
+                    add_measure_row_to_table(_u8L("Distance XYZ"), ImGuiWrapper::COL_ORCA, format_vec3(distance), ImGui::GetStyleColorVec4(ImGuiCol_Text),
+                                             {xyz.x(), xyz.y(), xyz.z()});
                     ++measure_row_count;
                     ImGui::PopID();
                 }

@@ -264,6 +264,7 @@
 #include "Gizmos/GLGizmoSimplify.hpp" // create suggestion notification
 #include "Gizmos/GLGizmoSVG.hpp" // Drop SVG file
 #include "Gizmos/GizmoObjectManipulation.hpp"
+#include "OtherUnits.hpp"
 
 // BBS
 #include "Widgets/ProgressDialog.hpp"
@@ -20575,12 +20576,18 @@ bool Plater::export_gcode_3mf(bool export_all, const boost::filesystem::path& gi
         unsigned int state = this->p->update_restart_background_process(false, false);
         if (state & priv::UPDATE_BACKGROUND_PROCESS_INVALID)
             return false;
-        // The file dialog's suggested name fills in the output file name template, which can index the slice's own
-        // results (filament_type[initial_tool]) and so fails on a plate not sliced yet: a caller that names the file
-        // never needs it.
-        if (output_path.empty())
-            default_output_file = this->p->background_process.output_filepath_for_project(
-                into_path(this->p->get_project_filename(".3mf")));
+        // Only generate a suggested name for the file dialog; a caller that names the file does not need one.
+        // The single-plate template can index slice results (filament_type[initial_tool]) and fail before slicing.
+        if (output_path.empty()) {
+            // Use the project filename for all plates; retain the output filename template for a single plate.
+            if (export_all) {
+                const wxString project_filename = this->get_project_filename(".3mf");
+                default_output_file = into_path(project_filename.IsEmpty() ? this->get_project_name() + ".3mf" : project_filename);
+            } else {
+                default_output_file = this->p->background_process.output_filepath_for_project(
+                    into_path(this->p->get_project_filename(".3mf")));
+            }
+        }
     }
     catch (const Slic3r::PlaceholderParserError& ex) {
         // Show the error with monospaced font.
@@ -24944,8 +24951,8 @@ void Plater::show_object_info()
         notify_manager->bbl_close_objectsinfo_notification();
         return;
     }
-    bool imperial_units = wxGetApp().app_config->get("use_inches") == "1";
-    double koef = imperial_units ? GizmoObjectManipulation::mm_to_in : 1.0f;
+    // The units of the Move and Scale panels, so that holding Alt previews the other units here too.
+    bool imperial_units = get_view3D_canvas3D()->get_gizmos_manager().get_object_manipulation().imperial_units_shown();
 
     ModelVolume* vol = nullptr;
     Transform3d t;
@@ -24978,21 +24985,30 @@ void Plater::show_object_info()
     }
 
     //Vec3d size = vol ? vol->mesh().transformed_bounding_box(t).size() : model_object->instance_bounding_box(inst_idx).size();
-    if (imperial_units)
-        info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% in\n"))) %(size(0)*koef) %(size(1)*koef) %(size(2)*koef)).str();
-    else
-        info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% mm\n"))) %size(0) %size(1) %size(2)).str();
-
     const TriangleMeshStats& stats = vol ? vol->mesh().stats() : model_object->get_object_stl_stats();
-    double volume_val = stats.volume;
+    double volume_mm3 = stats.volume;
     if (vol)
-        volume_val *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
-    volume_val = volume_val * pow(koef,3);
-    if (imperial_units)
-        info_text += (boost::format(_utf8(L("Volume: %1% in³\n"))) %volume_val).str();
-    else
-        info_text += (boost::format(_utf8(L("Volume: %1% mm³\n"))) %volume_val).str();
+        volume_mm3 *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
+
+    // The size and volume lines in either unit system: the box shows the units shown, and its hover tooltip the other.
+    const auto size_and_volume = [&size, volume_mm3](bool imperial) {
+        if (!imperial)
+            return (boost::format(_utf8(L("Size: %1% x %2% x %3% mm\n"))) % size(0) % size(1) % size(2)).str() +
+                   (boost::format(_utf8(L("Volume: %1% mm³\n"))) % volume_mm3).str();
+        // Inches to three decimals, a thousandth of an inch being finer than a printer can place.
+        const double k      = GizmoObjectManipulation::mm_to_in;
+        const auto   inches = [](double value) { return (boost::format("%.3f") % value).str(); };
+        return (boost::format(_utf8(L("Size: %1% x %2% x %3% in\n"))) % inches(size(0) * k) % inches(size(1) * k) % inches(size(2) * k)).str() +
+               (boost::format(_utf8(L("Volume: %1% in³\n"))) % inches(volume_mm3 * k * k * k)).str();
+    };
+    info_text += size_and_volume(imperial_units);
     info_text += (boost::format(_utf8(L("Triangles: %1%\n"))) %face_count).str();
+    // Preferences > Show the other units on hover.
+    std::string hover_text;
+    if (other_units_on_hover()) {
+        hover_text = size_and_volume(!imperial_units);
+        hover_text.pop_back(); // the last line's \n
+    }
 
     wxString info_manifold;
     int non_manifold_edges = 0;
@@ -25004,7 +25020,14 @@ void Plater::show_object_info()
 
     info_manifold = "<Error>" + info_manifold + "</Error>";
     info_text += into_u8(info_manifold);
-    notify_manager->bbl_show_objectsinfo_notification(info_text, non_manifold_edges > 0, !(p->current_panel == p->view3D));
+    notify_manager->bbl_show_objectsinfo_notification(info_text, non_manifold_edges > 0, !(p->current_panel == p->view3D), hover_text);
+}
+
+void Plater::refresh_object_info()
+{
+    // Showing the box again brings back one the user closed, so only one that is open is built again.
+    if (get_notification_manager()->has_notification_of_type(NotificationType::BBLObjectInfo))
+        show_object_info();
 }
 
 void Plater::post_process_string_object_exception(StringObjectException &err)

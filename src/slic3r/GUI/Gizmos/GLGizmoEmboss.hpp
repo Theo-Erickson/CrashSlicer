@@ -7,6 +7,8 @@
 #include "slic3r/GUI/SurfaceDrag.hpp"
 #include "slic3r/GUI/I18N.hpp" // TODO: not needed
 #include "slic3r/GUI/TextLines.hpp"
+
+#include <functional>
 #include "slic3r/Utils/RaycastManager.hpp"
 #include "slic3r/Utils/EmbossStyleManager.hpp"
 
@@ -156,8 +158,10 @@ private:
     /// TODO: make more general, static and move to ImGuiWrapper 
     /// </summary>
     /// <returns>True when value changed otherwise FALSE.</returns>
+    // after_input runs right after the input is drawn, as for a tooltip of it.
     template<typename T> bool rev_input(const std::string &name, T &value, const T *default_value, 
-        const std::string &undo_tooltip, T step, T step_fast, const char *format, ImGuiInputTextFlags flags = 0) const;
+        const std::string &undo_tooltip, T step, T step_fast, const char *format, ImGuiInputTextFlags flags = 0,
+        const std::function<void()> &after_input = {}) const;
     bool rev_checkbox(const std::string &name, bool &value, const bool* default_value, const std::string  &undo_tooltip) const;
     bool rev_slider(const std::string &name, std::optional<int>& value, const std::optional<int> *default_value,
         const std::string &undo_tooltip, int v_min, int v_max, const std::string &format, const wxString &tooltip) const;

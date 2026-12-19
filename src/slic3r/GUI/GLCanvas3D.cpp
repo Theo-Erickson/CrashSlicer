@@ -2354,6 +2354,9 @@ bool GLCanvas3D::init()
 
     BOOST_LOG_TRIVIAL(info) <<__FUNCTION__<< ": finish m_selection";
 
+    // ORCA: the color set of the preferences
+    set_ui_color_set(wxGetApp().app_config->get("ui_color_set"));
+
 #if ENABLE_IMGUI_STYLE_EDITOR
     //BBS load render color for style editor
     GLVolume::load_render_colors();
@@ -2371,6 +2374,8 @@ bool GLCanvas3D::init()
 
 void GLCanvas3D::on_change_color_mode(bool is_dark, bool reinit) {
     m_is_dark = is_dark;
+    // ORCA: colors of the color set for this mode
+    set_ui_dark_mode(is_dark);
     // Bed color
     m_bed.on_change_color_mode(is_dark);
     // GcodeViewer color
@@ -4895,6 +4900,17 @@ void GLCanvas3D::on_idle(wxIdleEvent& evt)
             schedule_extra_frame(static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(m_preview_interaction_until - now).count()) + 1);
     }
 
+    // The units preview shows once Alt has been held for its delay. The render timer only wakes this loop, so
+    // the frame that shows it is asked for here, or the panels would wait for the next mouse move to redraw.
+    if (m_units_preview_waiting) {
+        if (const int wait_ms = m_gizmos.get_object_manipulation().units_preview_wait_ms(); wait_ms > 0)
+            schedule_extra_frame(wait_ms); // the timer fired early
+        else {
+            m_units_preview_waiting = false;
+            on_units_shown_changed();
+        }
+    }
+
     if (!m_dirty && !m_overlay_dirty)
         return;
 
@@ -5173,6 +5189,12 @@ bool GLCanvas3D::handle_shortcut(const KeyChord& chord)
             m_dirty = true;
         }
         break;
+    case Shortcut::ToggleUnits:
+        // The same setting as Preferences > Units, stored as "1"/"0" as Preferences stores it, since some
+        // readers compare the text.
+        wxGetApp().app_config->set("use_inches", wxGetApp().app_config->get_bool("use_inches") ? "0" : "1");
+        on_units_shown_changed();
+        break;
     case Shortcut::GoToLayer:
         if (!m_gizmos.is_enabled()) {
             get_gcode_viewer().get_layers_slider()->show_go_to_layer(true);
@@ -5295,6 +5317,38 @@ void GLCanvas3D::release_held_modifiers()
     }
 }
 
+void GLCanvas3D::update_units_preview(const wxKeyEvent& evt, bool imgui_claimed)
+{
+    const bool alt = evt.GetKeyCode() == WXK_ALT;
+    if (evt.GetEventType() == wxEVT_KEY_DOWN && alt) {
+        // Not while an input of a panel has the keyboard, and not in the Preview or Assemble views, which show no such panels.
+        if (!imgui_claimed && m_canvas_type == CanvasView3D && m_gizmos.get_object_manipulation().start_units_preview()) {
+            m_units_preview_waiting = true;
+            schedule_extra_frame(GizmoObjectManipulation::units_preview_delay_ms);
+        }
+    }
+    // Another key pressed with Alt makes a shortcut of it, Alt+U included: that one then switches the saved units.
+    else if (evt.GetEventType() == wxEVT_KEY_DOWN || (evt.GetEventType() == wxEVT_KEY_UP && alt))
+        stop_units_preview();
+}
+
+void GLCanvas3D::stop_units_preview()
+{
+    GizmoObjectManipulation& manipulation = m_gizmos.get_object_manipulation();
+    // Only a preview that showed has anything on screen to put back.
+    const bool shown = manipulation.is_units_preview_shown();
+    m_units_preview_waiting = false;
+    if (manipulation.stop_units_preview() && shown)
+        on_units_shown_changed();
+}
+
+void GLCanvas3D::on_units_shown_changed()
+{
+    m_dirty = true;
+    // The panels read the units as they draw, but the object info box holds its text until it is built again.
+    wxGetApp().plater()->refresh_object_info();
+}
+
 void GLCanvas3D::on_key(wxKeyEvent& evt)
 {
 #ifdef __APPLE__
@@ -5318,6 +5372,8 @@ void GLCanvas3D::on_key(wxKeyEvent& evt)
     else if (evt.GetEventType() == wxEVT_KEY_UP)
         key_released(keyCode);
     const bool alt_wheel_released = evt.GetEventType() == wxEVT_KEY_UP && keyCode == WXK_ALT && std::exchange(m_alt_wheel_used, false);
+    // Before the gizmos, which may take the release of Alt.
+    update_units_preview(evt, imgui_claimed);
 
     // Transform-clipboard eyedropper: Escape cancels picking mode.
     if (m_transform_picking && evt.GetEventType() == wxEVT_KEY_DOWN && keyCode == WXK_ESCAPE) {
@@ -5428,6 +5484,9 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
         return;
 
     m_alt_wheel_used |= evt.AltDown();
+    // Alt with the wheel moves the section plane: it is no units preview.
+    if (evt.AltDown())
+        stop_units_preview();
 
 #if ENABLE_RETINA_GL
     const float scale = m_retina_helper->get_scale_factor();
@@ -5958,6 +6017,11 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
         if (!m_mouse.dragging && m_tooltip.is_empty() && (m_gizmos.get_current_type() != GLGizmosManager::MmSegmentation || !evt.Moving()))
             return;
     }
+
+    // Alt with a click or a drag in the scene selects a part or deselects, and with a plain move it turns the view in
+    // touchpad navigation: none of these is a units preview. Clicks in the panels went to ImGui above.
+    if (evt.AltDown() && (evt.ButtonDown() || evt.Dragging() || (m_is_touchpad_navigation && evt.Moving())))
+        stop_units_preview();
 
     // Design tab: the interactive sketch tool owns the mouse whenever it has
     // something on screen — an active session OR committed sketch overlays that the user
@@ -8156,9 +8220,9 @@ void GLCanvas3D::_render_3d_navigator()
     ImGuizmo::BeginFrame();
 
     auto& style                                = ImGuizmo::GetStyle();
-    style.Colors[ImGuizmo::COLOR::DIRECTION_X] = ImGuiWrapper::to_ImVec4(ColorRGBA::Y());
-    style.Colors[ImGuizmo::COLOR::DIRECTION_Y] = ImGuiWrapper::to_ImVec4(ColorRGBA::Z());
-    style.Colors[ImGuizmo::COLOR::DIRECTION_Z] = ImGuiWrapper::to_ImVec4(ColorRGBA::X());
+    style.Colors[ImGuizmo::COLOR::DIRECTION_X] = ImGuiWrapper::to_ImVec4(ui_colors().axes[Y]);
+    style.Colors[ImGuizmo::COLOR::DIRECTION_Y] = ImGuiWrapper::to_ImVec4(ui_colors().axes[Z]);
+    style.Colors[ImGuizmo::COLOR::DIRECTION_Z] = ImGuiWrapper::to_ImVec4(ui_colors().axes[X]);
     style.Colors[ImGuizmo::COLOR::TEXT] = m_is_dark ? ImVec4(224 / 255.f, 224 / 255.f, 224 / 255.f, 1.f) : ImVec4(.2f, .2f, .2f, 1.0f);
     style.Colors[ImGuizmo::COLOR::FACE]        = m_is_dark ? ImVec4(0.23f, 0.23f, 0.23f, 1.f) : ImVec4(0.77f, 0.77f, 0.77f, 1);
     strcpy(style.AxisLabels[ImGuizmo::Axis::Axis_X], _u8L_CONTEXT("Y", "Axis").c_str()); // ORCA use uppercase to match text on tranform widgets
@@ -13624,7 +13688,7 @@ void GLCanvas3D::_render_camera_target()
 
             GLModel::Geometry init_data;
             init_data.format = { GLModel::Geometry::EPrimitiveType::Lines, GLModel::Geometry::EVertexLayout::P3, GLModel::Geometry::EIndexType::USHORT };
-            init_data.color = (i == X) ? ColorRGBA::X() : ((i == Y) ? ColorRGBA::Y() : ColorRGBA::Z());
+            init_data.color = ui_colors().axes[i];
             init_data.reserve_vertices(2);
             init_data.reserve_indices(2);
 

@@ -2,6 +2,7 @@
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/ImGuiWrapper.hpp"
+#include "slic3r/GUI/OtherUnits.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
 #include "slic3r/GUI/Gizmos/GizmoObjectManipulation.hpp"
 #include "slic3r/GUI/MainFrame.hpp" // to update title when add text
@@ -1712,6 +1713,7 @@ void GLGizmoSVG::draw_depth()
     }
     
     const bool input_changed = ImGui::InputDouble("##depth", &input, step, step_fast, size_format);
+    other_units_tooltip(value * m_scale_depth.value_or(1.f), Quantity::Length, use_inch);
     m_imgui->request_frames_while_held(); // ORCA auto-repeat of the +/- buttons
     if (input_changed) {
         if (result_scale.has_value())
@@ -1781,6 +1783,11 @@ void GLGizmoSVG::draw_size()
                 new_relative_scale = Vec3d(width_ratio, width_ratio, 1.);
             }
         }
+        if (other_units_hovered()) {
+            const double mm = use_inch ? GizmoObjectManipulation::in_to_mm : 1.;
+            show_other_units_tooltip(other_units_text(width * mm, Quantity::Length, use_inch) + " x " +
+                                     other_units_text(height * mm, Quantity::Length, use_inch));
+        }
         if (m_imgui->get_last_slider_status().deactivated_after_edit)
             make_snap = true; // only last change of slider make snap
     } else {
@@ -1806,7 +1813,9 @@ void GLGizmoSVG::draw_size()
             }
         }
         if (ImGui::IsItemHovered())
-            m_imgui->tooltip(_u8L("Width of SVG."), m_gui_cfg->max_tooltip_width);
+            m_imgui->tooltip(with_other_units(_u8L("Width of SVG."), prev_width * (use_inch ? GizmoObjectManipulation::in_to_mm : 1.),
+                                              Quantity::Length, use_inch),
+                             m_gui_cfg->max_tooltip_width);
 
         ImGui::SameLine(second_offset);
         ImGui::SetNextItemWidth(input_width);
@@ -1820,7 +1829,9 @@ void GLGizmoSVG::draw_size()
             }
         }
         if (ImGui::IsItemHovered())
-            m_imgui->tooltip(_u8L("Height of SVG."), m_gui_cfg->max_tooltip_width);
+            m_imgui->tooltip(with_other_units(_u8L("Height of SVG."), prev_height * (use_inch ? GizmoObjectManipulation::in_to_mm : 1.),
+                                              Quantity::Length, use_inch),
+                             m_gui_cfg->max_tooltip_width);
     }
 
     // Lock on ratio m_keep_ratio

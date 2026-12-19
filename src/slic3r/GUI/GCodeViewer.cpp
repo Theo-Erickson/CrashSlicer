@@ -15,6 +15,8 @@
 //BBS: add convex hull logic for toolpath check
 
 #include "GUI_App.hpp"
+#include "OtherUnits.hpp"
+#include "GUI_Colors.hpp"
 #include "Shortcuts.hpp"
 #include "Plater.hpp"
 #include "Camera.hpp"
@@ -252,6 +254,16 @@ static int find_close_layer_idx(const std::vector<double> &zs, double &z, double
         if (std::min(dist_l, dist_h) < eps) { return (dist_l < dist_h) ? int(it_l - zs.begin()) : int(it_h - zs.begin()); }
     }
     return -1;
+}
+
+// The hover text of a filament cell of the legend (Preferences > Show the other units on hover): its length and weight
+// in the unit system not shown, or nothing with the preference off. shown_length is in the units shown, m or in.
+static std::string filament_other_units(double shown_length, double grams, bool imperial_units)
+{
+    if (!other_units_on_hover())
+        return {};
+    const double mm = shown_length * (imperial_units ? GizmoObjectManipulation::in_to_mm : 1000.);
+    return other_units_text(mm, Quantity::Length, imperial_units) + "\n" + other_units_text(grams, Quantity::Weight, imperial_units);
 }
 
 static std::string format_compact_weight(double value_in_grams, bool imperial_units)
@@ -825,21 +837,21 @@ void GCodeViewer::SequentialView::Marker::render_position_window(const libvgcode
                                                 : (max_value > 9999 ? "%.1f" : max_value > 999 ? "%.2f" : "%.3f");
 
         char xBuf[32];
-        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ColorRGBA::X()),"X ");
+        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ui_colors().axes[X]),"X ");
         ImGui::SameLine(0,0); // ignore item spacing
         sprintf(xBuf, precision, pos[0]);
         ImGui::Text("%s", xBuf);
 
         char yBuf[32];
         ImGui::SameLine(axes_width + axes_spacing_x);
-        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ColorRGBA::Y()),"Y ");
+        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ui_colors().axes[Y]),"Y ");
         ImGui::SameLine(0,0); // ignore item spacing
         sprintf(yBuf, precision, pos[1]);
         ImGui::Text("%s", yBuf);
 
         char zBuf[32];
         ImGui::SameLine(2.0f * (axes_width + axes_spacing_x));
-        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ColorRGBA::Z()),"Z ");
+        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ui_colors().axes[Z]),"Z ");
         ImGui::SameLine(0,0); // ignore item spacing
         sprintf(zBuf, precision, pos[2]);
         ImGui::Text("%s", zBuf);
@@ -880,21 +892,21 @@ void GCodeViewer::SequentialView::Marker::render_position_window(const libvgcode
         const float axes_width = ImGui::CalcTextSize("X 999.999sp").x;
 
         char xBuf[32];
-        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ColorRGBA::X()),"X ");
+        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ui_colors().axes[X]),"X ");
         ImGui::SameLine(0,0); // ignore item spacing
         sprintf(xBuf, precision, pos.x());
         ImGui::Text("%s", xBuf);
 
         char yBuf[32]; 
         ImGui::SameLine(axes_width);
-        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ColorRGBA::Y()),"Y ");
+        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ui_colors().axes[Y]),"Y ");
         ImGui::SameLine(0,0); // ignore item spacing
         sprintf(yBuf, precision, pos.y());
         ImGui::Text("%s", yBuf);
 
         char zBuf[32];
         ImGui::SameLine(axes_width * 2);
-        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ColorRGBA::Z()),"Z ");
+        ImGui::TextColored(ImGuiWrapper::to_ImVec4(ui_colors().axes[Z]),"Z ");
         ImGui::SameLine(0,0); // ignore item spacing
         sprintf(zBuf, precision, pos.z());
         ImGui::Text("%s", zBuf);
@@ -1469,6 +1481,7 @@ void GCodeViewer::load_as_gcode(const GCodeProcessorResult& gcode_result, const 
     m_viewer.set_dim_previous_layers(get_app_config()->get_bool("preview_dim_previous_layers"));
     m_viewer.set_dim_previous_layers_brightness(0.01f * std::stoi(get_app_config()->get("preview_dim_previous_layers_brightness")));
     m_viewer.set_translucent_filaments(get_app_config()->get_bool("preview_translucent_filaments"));
+    update_ranges_colors();
 
     // avoid processing if called with the same gcode_result.
     // On a belt printer the toolpath geometry fed to libvgcode also depends on the
@@ -3072,6 +3085,18 @@ void GCodeViewer::update_layers_slider_mode()
     // TODO m_layers_slider->SetModeAndOnlyExtruder(one_extruder_printed_model, only_extruder);
 }
 
+void GCodeViewer::update_ranges_colors()
+{
+    // recolors the whole preview, so only on change
+    if (m_ui_color_set == ui_color_set())
+        return;
+    m_ui_color_set = ui_color_set();
+
+    // view types without a range ignore it
+    for (std::size_t type = 0; type < libvgcode::VIEW_TYPES_COUNT; ++type)
+        m_viewer.set_color_range_palette(static_cast<libvgcode::EViewType>(type), ui_colors().ranges);
+}
+
 void GCodeViewer::set_interacting(bool interacting)
 {
     // With the mode off nothing changes while dragging.
@@ -4252,7 +4277,9 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
 
         return ret;
     };
-    auto append_item = [icon_size, &imgui, &window_padding, &draw_list, this](const ColorRGBA& color, const std::vector<std::pair<std::string, float>>& columns_offsets)
+    // hover_texts: per column, a tooltip for the hovered cell, as the other units of its values.
+    auto append_item = [icon_size, &imgui, &window_padding, &draw_list, this](const ColorRGBA& color, const std::vector<std::pair<std::string, float>>& columns_offsets,
+                                                                             const std::vector<std::string>& hover_texts = {})
     {
         // render icon
         ImVec2 pos = ImVec2(ImGui::GetCursorScreenPos().x + window_padding * 3, ImGui::GetCursorScreenPos().y);
@@ -4274,6 +4301,8 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
             for (auto i = 1; i < columns_offsets.size(); i++) {
                 ImGui::SameLine(columns_offsets[i].second);
                 imgui.text(columns_offsets[i].first);
+                if (i < hover_texts.size() && !hover_texts[i].empty() && other_units_hovered())
+                    show_other_units_tooltip(hover_texts[i]);
             }
         }
 
@@ -4413,6 +4442,7 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
             if (i < model_used_filaments_m_all_plates.size() && i < model_used_filaments_g_all_plates.size()) {
                 std::vector<std::pair<std::string, float>> columns_offsets;
                 columns_offsets.push_back({ std::to_string(it->first + 1), offsets[_u8L("Filament")]});
+                std::vector<std::string> hover_texts{""}; // the first column names the filament
 
                 char buf[64];
                 float column_sum_m = 0.0f;
@@ -4424,6 +4454,7 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
                     else
                         ::sprintf(buf, imperial_units ? "%.2f in    %s" : "%.2f m    %s", model_used_filaments_m_all_plates[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, offsets[_u8L("Model")] });
+                    hover_texts.push_back(filament_other_units(model_used_filaments_m_all_plates[i], model_used_filaments_g_all_plates[i], imperial_units));
                     column_sum_m += model_used_filaments_m_all_plates[i];
                     column_sum_g += model_used_filaments_g_all_plates[i];
                 }
@@ -4431,6 +4462,7 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
                     const std::string weight_text = format_compact_weight(support_used_filaments_g_all_plates[i], imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", support_used_filaments_m_all_plates[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, offsets[_u8L("Support")] });
+                    hover_texts.push_back(filament_other_units(support_used_filaments_m_all_plates[i], support_used_filaments_g_all_plates[i], imperial_units));
                     column_sum_m += support_used_filaments_m_all_plates[i];
                     column_sum_g += support_used_filaments_g_all_plates[i];
                 }
@@ -4438,6 +4470,7 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
                     const std::string weight_text = format_compact_weight(flushed_filaments_g_all_plates[i], imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", flushed_filaments_m_all_plates[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, offsets[_u8L("Flushed")] });
+                    hover_texts.push_back(filament_other_units(flushed_filaments_m_all_plates[i], flushed_filaments_g_all_plates[i], imperial_units));
                     column_sum_m += flushed_filaments_m_all_plates[i];
                     column_sum_g += flushed_filaments_g_all_plates[i];
                 }
@@ -4445,6 +4478,7 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
                     const std::string weight_text = format_compact_weight(wipe_tower_used_filaments_g_all_plates[i], imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", wipe_tower_used_filaments_m_all_plates[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, offsets[_u8L("Tower")] });
+                    hover_texts.push_back(filament_other_units(wipe_tower_used_filaments_m_all_plates[i], wipe_tower_used_filaments_g_all_plates[i], imperial_units));
                     column_sum_m += wipe_tower_used_filaments_m_all_plates[i];
                     column_sum_g += wipe_tower_used_filaments_g_all_plates[i];
                 }
@@ -4452,9 +4486,10 @@ void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessor
                     const std::string weight_text = format_compact_weight(column_sum_g, imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", column_sum_m, weight_text.c_str());
                     columns_offsets.push_back({ buf, offsets[_u8L("Total")] });
+                    hover_texts.push_back(filament_other_units(column_sum_m, column_sum_g, imperial_units));
                 }
 
-                append_item(filament_colors[it->first], columns_offsets);
+                append_item(filament_colors[it->first], columns_offsets, hover_texts);
             }
             i++;
         }
@@ -4854,7 +4889,9 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
         bool checkbox = true,
         float checkbox_pos = 0.f, // ORCA use calculated value for eye icon. Aligned to "Display" header or end of combo box
         bool visible = true,
-        std::function<void()> callback = nullptr)
+        std::function<void()> callback = nullptr,
+        // per column, a tooltip for the hovered cell, as the other units of its values
+        const std::vector<std::string>& hover_texts = {})
     {
         // render icon
         ImVec2 pos = ImVec2(ImGui::GetCursorScreenPos().x + window_padding * 3, ImGui::GetCursorScreenPos().y);
@@ -4926,6 +4963,8 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
             for (auto i = 1; i < columns_offsets.size(); i++) {
                 ImGui::SameLine(columns_offsets[i].second);
                 imgui.text(columns_offsets[i].first);
+                if (i < hover_texts.size() && !hover_texts[i].empty() && other_units_hovered())
+                    show_other_units_tooltip(hover_texts[i]);
             }
             if (callback && !checkbox && !visible)
                 ImGui::PopStyleColor(1);
@@ -5175,8 +5214,11 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
     std::vector<std::string> percents;
     std::vector<std::string> used_filaments_length;
     std::vector<std::string> used_filaments_weight;
+    // The tooltip of a row's length and weight cells, in the other units (Preferences > Show the other units on hover).
+    std::vector<std::string> used_filaments_hover;
     std::string travel_percent;
     std::string travel_distance;
+    std::string travel_distance_hover;
     std::string travel_moves;
     std::vector<double> model_used_filaments_m;
     std::vector<double> model_used_filaments_g;
@@ -5298,6 +5340,9 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                 ::sprintf(buffer, imperial_units ? "%.2fin" : "%.2fm", model_used_filament_m); // ORCA dont use spacing between value and unit
                 used_filaments_length.push_back(buffer);
                 used_filaments_weight.push_back(format_compact_weight(model_used_filament_g, imperial_units));
+                // used_filament_per_role() gives the weight in oz when imperial.
+                used_filaments_hover.push_back(filament_other_units(model_used_filament_m,
+                    imperial_units ? model_used_filament_g * GizmoObjectManipulation::oz_to_g : model_used_filament_g, imperial_units));
             }
         }
 
@@ -5315,6 +5360,9 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
             // Set travel distance and moves for the Travel row Usage columns
             travel_distance = format_distance(m_print_statistics.total_travel_distance);
             used_filaments_length.push_back(travel_distance);
+            if (other_units_on_hover())
+                travel_distance_hover = other_units_text(m_print_statistics.total_travel_distance, Quantity::Length, imperial_units);
+            used_filaments_hover.push_back(travel_distance_hover);
 
             travel_moves = format_compact_count(m_print_statistics.total_travel_moves);
             used_filaments_weight.push_back(travel_moves);
@@ -5422,9 +5470,9 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
     default: { break; }
     }
 
-    auto append_option_item = [this, append_item, current_time_mode, total_estimated_time, &format_compact_count, &format_percent, &format_distance](libvgcode::EOptionType type, std::vector<float> offsets) {
+    auto append_option_item = [this, append_item, current_time_mode, total_estimated_time, &format_compact_count, &format_percent, &format_distance, imperial_units](libvgcode::EOptionType type, std::vector<float> offsets) {
         const bool full_layout = offsets.size() > 4;
-        auto option_stats = [this, current_time_mode, total_estimated_time, &format_compact_count, &format_percent, &format_distance, full_layout](libvgcode::EOptionType option_type) -> std::array<std::string, 4> {
+        auto option_stats = [this, current_time_mode, total_estimated_time, &format_compact_count, &format_percent, &format_distance, full_layout, imperial_units](libvgcode::EOptionType option_type) -> std::array<std::string, 5> {
             libvgcode::EMoveType move_type;
             bool has_move_type = true;
             switch (option_type) {
@@ -5437,7 +5485,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
             }
 
             if (!has_move_type)
-                return { "", "", "", "" };
+                return { "", "", "", "", "" };
 
             const size_t move_type_idx = static_cast<size_t>(move_type);
             float time = m_move_type_times[move_type_idx][current_time_mode];
@@ -5453,25 +5501,34 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                 ? format_distance(distance)
                 : "";
             const std::string count_text = full_layout ? format_compact_count(m_move_type_counts[move_type_idx]) : "";
+            // The hover tooltip of the distance, in the other units.
+            const std::string distance_hover = !distance_text.empty() && other_units_on_hover() ?
+                other_units_text(distance, Quantity::Length, imperial_units) : "";
 
-            return { time_text, percent_text, distance_text, count_text };
+            return { time_text, percent_text, distance_text, count_text, distance_hover };
         };
 
         auto append_option_item_with_type = [this, offsets, append_item, full_layout](libvgcode::EOptionType type, const ColorRGBA& color, const std::string& label, bool visible,
-            const std::string& time_text, const std::string& percent_text, const std::string& distance_text, const std::string& count_text) {
+            const std::string& time_text, const std::string& percent_text, const std::string& distance_text, const std::string& count_text,
+            const std::string& distance_hover = {}) {
             std::vector<std::pair<std::string, float>> columns_offsets;
             columns_offsets.push_back({ label , offsets[0] });
             if (full_layout && !time_text.empty())
                 columns_offsets.push_back({ time_text, offsets[1] });
             if (full_layout && !percent_text.empty())
                 columns_offsets.push_back({ percent_text, offsets[2] });
+            // The distance's column, for its hover text.
+            const size_t distance_column = columns_offsets.size();
             if (full_layout && !distance_text.empty())
                 columns_offsets.push_back({ distance_text, offsets[3] });
             if (full_layout && !count_text.empty())
                 columns_offsets.push_back({ count_text, distance_text.empty() ? offsets[3] : offsets[4] });
+            std::vector<std::string> hover_texts(columns_offsets.size());
+            if (full_layout && !distance_text.empty())
+                hover_texts[distance_column] = distance_hover;
             append_item(EItemType::Rect, color, columns_offsets, true, offsets.back()/*ORCA checkbox_pos*/, visible, [this, type]() {
                 toggle_option_visibility(type);
-                });
+                }, hover_texts);
         };
         const bool visible = m_viewer.is_option_visible(type);
         if (type == libvgcode::EOptionType::Travels) {
@@ -5481,27 +5538,27 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
         else if (type == libvgcode::EOptionType::Seams) {
             const auto option_values = option_stats(type);
             append_option_item_with_type(type, libvgcode::convert(m_viewer.get_option_color(libvgcode::EOptionType::Seams)), _u8L("Seams"), visible,
-                option_values[0], option_values[1], option_values[2], option_values[3]);
+                option_values[0], option_values[1], option_values[2], option_values[3], option_values[4]);
         }
         else if (type == libvgcode::EOptionType::Retractions) {
             const auto option_values = option_stats(type);
             append_option_item_with_type(type, libvgcode::convert(m_viewer.get_option_color(libvgcode::EOptionType::Retractions)), _u8L("Retract"), visible,
-                option_values[0], option_values[1], option_values[2], option_values[3]);
+                option_values[0], option_values[1], option_values[2], option_values[3], option_values[4]);
         }
         else if (type == libvgcode::EOptionType::Unretractions) {
             const auto option_values = option_stats(type);
             append_option_item_with_type(type, libvgcode::convert(m_viewer.get_option_color(libvgcode::EOptionType::Unretractions)), _u8L("Unretract"), visible,
-                option_values[0], option_values[1], option_values[2], option_values[3]);
+                option_values[0], option_values[1], option_values[2], option_values[3], option_values[4]);
         }
         else if (type == libvgcode::EOptionType::ToolChanges) {
             const auto option_values = option_stats(type);
             append_option_item_with_type(type, libvgcode::convert(m_viewer.get_option_color(libvgcode::EOptionType::ToolChanges)), _u8L("Filament changes"), visible,
-                option_values[0], option_values[1], option_values[2], option_values[3]);
+                option_values[0], option_values[1], option_values[2], option_values[3], option_values[4]);
         }
         else if (type == libvgcode::EOptionType::Wipes) {
             const auto option_values = option_stats(type);
             append_option_item_with_type(type, libvgcode::convert(m_viewer.get_option_color(libvgcode::EOptionType::Wipes)), _u8L("Wipe"), visible,
-                option_values[0], option_values[1], option_values[2], option_values[3]);
+                option_values[0], option_values[1], option_values[2], option_values[3], option_values[4]);
         }
     };
 
@@ -5527,7 +5584,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
             append_item(EItemType::Rect, libvgcode::convert(m_viewer.get_extrusion_role_color(role)), columns_offsets,
                 true, offsets.back(), visible, [this, role]() {
                     toggle_extrusion_role_visibility(role);
-                });
+                }, {"", "", "", used_filaments_hover[i], used_filaments_hover[i]});
         }
 
         auto options = m_viewer.get_options();
@@ -5545,7 +5602,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                 columns_offsets.push_back({ travel_moves, offsets[4] });    // Usage column
                 append_item(EItemType::Rect, libvgcode::convert(m_viewer.get_option_color(libvgcode::EOptionType::Travels)), columns_offsets, true, offsets.back()/*ORCA checkbox_pos*/, visible, [this, item]() {
                         toggle_option_visibility(item);
-                    });
+                    }, {"", "", "", travel_distance_hover});
             }
         }
         break;
@@ -5646,6 +5703,8 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
         const std::string total_weight_text = format_compact_weight(ps.total_weight, imperial_units);
         ::sprintf(buf, imperial_units ? "%.2f in / %s" : "%.2f m / %s", ps.total_used_filament / koef, total_weight_text.c_str());
         imgui.text(buf);
+        if (other_units_hovered())
+            show_other_units_tooltip(filament_other_units(ps.total_used_filament / koef, ps.total_weight, imperial_units));
 
         ImGui::Dummy({window_padding, window_padding});
         ImGui::SameLine();
@@ -5685,6 +5744,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
             if (i < model_used_filaments_m.size() && i < model_used_filaments_g.size()) {
                 std::vector<std::pair<std::string, float>> columns_offsets;
                 columns_offsets.push_back({ std::to_string(extruder_idx + 1), color_print_offsets[_u8L("Filament")]});
+                std::vector<std::string> hover_texts{""}; // the first column names the filament
 
                 char buf[64];
                 float column_sum_m = 0.0f;
@@ -5696,6 +5756,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                     else
                         ::sprintf(buf, imperial_units ? "%.2f in    %s" : "%.2f m    %s", model_used_filaments_m[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, color_print_offsets[_u8L("Model")] });
+                    hover_texts.push_back(filament_other_units(model_used_filaments_m[i], model_used_filaments_g[i], imperial_units));
                     column_sum_m += model_used_filaments_m[i];
                     column_sum_g += model_used_filaments_g[i];
                 }
@@ -5703,6 +5764,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                     const std::string weight_text = format_compact_weight(support_used_filaments_g[i], imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", support_used_filaments_m[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, color_print_offsets[_u8L("Support")] });
+                    hover_texts.push_back(filament_other_units(support_used_filaments_m[i], support_used_filaments_g[i], imperial_units));
                     column_sum_m += support_used_filaments_m[i];
                     column_sum_g += support_used_filaments_g[i];
                 }
@@ -5710,6 +5772,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                     const std::string weight_text = format_compact_weight(flushed_filaments_g[i], imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", flushed_filaments_m[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, color_print_offsets[_u8L("Flushed")]});
+                    hover_texts.push_back(filament_other_units(flushed_filaments_m[i], flushed_filaments_g[i], imperial_units));
                     column_sum_m += flushed_filaments_m[i];
                     column_sum_g += flushed_filaments_g[i];
                 }
@@ -5717,6 +5780,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                     const std::string weight_text = format_compact_weight(wipe_tower_used_filaments_g[i], imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", wipe_tower_used_filaments_m[i], weight_text.c_str());
                     columns_offsets.push_back({ buf, color_print_offsets[_u8L("Tower")] });
+                    hover_texts.push_back(filament_other_units(wipe_tower_used_filaments_m[i], wipe_tower_used_filaments_g[i], imperial_units));
                     column_sum_m += wipe_tower_used_filaments_m[i];
                     column_sum_g += wipe_tower_used_filaments_g[i];
                 }
@@ -5724,10 +5788,11 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                     const std::string weight_text = format_compact_weight(column_sum_g, imperial_units);
                     ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", column_sum_m, weight_text.c_str());
                     columns_offsets.push_back({ buf, color_print_offsets[_u8L("Total")] });
+                    hover_texts.push_back(filament_other_units(column_sum_m, column_sum_g, imperial_units));
                 }
 
                 float checkbox_pos = std::max(predictable_icon_pos, color_print_offsets[_u8L("Display")]); // ORCA prefer predictable_icon_pos when header not reacing end
-                append_item(EItemType::Rect, shown_filament_color(libvgcode::convert(tool_colors[extruder_idx])), columns_offsets, false, checkbox_pos/*ORCA*/, true, []() {});
+                append_item(EItemType::Rect, shown_filament_color(libvgcode::convert(tool_colors[extruder_idx])), columns_offsets, false, checkbox_pos/*ORCA*/, true, []() {}, hover_texts);
             }
             i++;
         }
@@ -5747,6 +5812,7 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
 
             std::vector<std::pair<std::string, float>> columns_offsets;
             columns_offsets.push_back({ _u8L("Total"), color_print_offsets[_u8L("Filament")]});
+            std::vector<std::string> hover_texts{""}; // the first column names the filament
             if (displayed_columns & ColumnData::Model) {
                 const std::string weight_text = format_compact_weight(total_model_used_filament_g, imperial_units);
                 if ((displayed_columns & ~ColumnData::Model) > 0)
@@ -5754,29 +5820,34 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
                 else
                     ::sprintf(buf, imperial_units ? "%.2f in    %s" : "%.2f m    %s", total_model_used_filament_m, weight_text.c_str());
                 columns_offsets.push_back({ buf, color_print_offsets[_u8L("Model")] });
+                hover_texts.push_back(filament_other_units(total_model_used_filament_m, total_model_used_filament_g, imperial_units));
             }
             if (displayed_columns & ColumnData::Support) {
                 const std::string weight_text = format_compact_weight(total_support_used_filament_g, imperial_units);
                 ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", total_support_used_filament_m, weight_text.c_str());
                 columns_offsets.push_back({ buf, color_print_offsets[_u8L("Support")] });
+                hover_texts.push_back(filament_other_units(total_support_used_filament_m, total_support_used_filament_g, imperial_units));
             }
             if (displayed_columns & ColumnData::Flushed) {
                 const std::string weight_text = format_compact_weight(total_flushed_filament_g, imperial_units);
                 ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", total_flushed_filament_m, weight_text.c_str());
                 columns_offsets.push_back({ buf, color_print_offsets[_u8L("Flushed")] });
+                hover_texts.push_back(filament_other_units(total_flushed_filament_m, total_flushed_filament_g, imperial_units));
             }
             if (displayed_columns & ColumnData::WipeTower) {
                 const std::string weight_text = format_compact_weight(total_wipe_tower_used_filament_g, imperial_units);
                 ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", total_wipe_tower_used_filament_m, weight_text.c_str());
                 columns_offsets.push_back({ buf, color_print_offsets[_u8L("Tower")] });
+                hover_texts.push_back(filament_other_units(total_wipe_tower_used_filament_m, total_wipe_tower_used_filament_g, imperial_units));
             }
             if ((displayed_columns & ~ColumnData::Model) > 0) {
                 const std::string weight_text = format_compact_weight(total_model_used_filament_g + total_support_used_filament_g + total_flushed_filament_g + total_wipe_tower_used_filament_g, imperial_units);
                 ::sprintf(buf, imperial_units ? "%.2f in\n%s" : "%.2f m\n%s", total_model_used_filament_m + total_support_used_filament_m + total_flushed_filament_m + total_wipe_tower_used_filament_m,
                     weight_text.c_str());
                 columns_offsets.push_back({ buf, color_print_offsets[_u8L("Total")] });
+                hover_texts.push_back(filament_other_units(total_model_used_filament_m + total_support_used_filament_m + total_flushed_filament_m + total_wipe_tower_used_filament_m, total_model_used_filament_g + total_support_used_filament_g + total_flushed_filament_g + total_wipe_tower_used_filament_g, imperial_units));
             }
-            append_item(EItemType::None, libvgcode::convert(tool_colors[0]), columns_offsets);
+            append_item(EItemType::None, libvgcode::convert(tool_colors[0]), columns_offsets, true, 0.f, true, nullptr, hover_texts);
         }
 
         //BBS display filament change times
@@ -6228,8 +6299,10 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
         char buf[64];
         ::sprintf(buf, imperial_units ? "%.2f in" : "%.2f m", ps.total_used_filament / koef);
         imgui.text(buf);
+        other_units_tooltip(ps.total_used_filament, Quantity::Length, imperial_units);
         ImGui::SameLine();
         imgui.text("  " + format_compact_weight(ps.total_weight, imperial_units));
+        other_units_tooltip(ps.total_weight, Quantity::Weight, imperial_units);
         ImGui::Dummy({ window_padding, window_padding });
         ImGui::SameLine();
         imgui.text(model_filament_str + ":");
@@ -6238,8 +6311,10 @@ void GCodeViewer::render_legend(float &legend_height, int canvas_width, int canv
         auto exlude_g = total_support_used_filament_g + total_flushed_filament_g + total_wipe_tower_used_filament_g;
         ::sprintf(buf, imperial_units ? "%.2f in" : "%.2f m", ps.total_used_filament / koef - exlude_m);
         imgui.text(buf);
+        other_units_tooltip(ps.total_used_filament - exlude_m * koef, Quantity::Length, imperial_units);
         ImGui::SameLine();
         imgui.text("  " + format_compact_weight(ps.total_weight - exlude_g, imperial_units));
+        other_units_tooltip(ps.total_weight - exlude_g, Quantity::Weight, imperial_units);
         //BBS: display cost of filaments
         ImGui::Dummy({ window_padding, window_padding });
         ImGui::SameLine();
