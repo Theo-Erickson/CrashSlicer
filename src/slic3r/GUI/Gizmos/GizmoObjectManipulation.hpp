@@ -190,6 +190,8 @@ private:
     // The unit after the position or size inputs, in the accent colour while the units preview shows. Its tooltip
     // tells how to preview and how to switch the units.
     void render_unit_label(ImGuiWrapper* imgui_wrapper);
+    // A position or size field, of shown_value in the units shown, shows the other units on hover (OtherUnits.hpp).
+    void other_units_tooltip_of_length(double shown_value) const;
     // A panel's shortcuts with the units ones added. Built when drawn, as Toggle Units can be rebound.
     std::vector<std::pair<wxString, wxString>> with_units_shortcuts(const std::vector<std::pair<wxString, wxString>>& shortcuts) const;
 

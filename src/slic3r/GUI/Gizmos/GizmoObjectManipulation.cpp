@@ -45,6 +45,7 @@
 #include "slic3r/GUI/KeyChord.hpp"
 #include "slic3r/GUI/Shortcuts.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/GUI/OtherUnits.hpp"
 #include "slic3r/GUI/GUI_Utils.hpp"
 
 #define MAX_NUM 9999.99
@@ -124,6 +125,11 @@ bool GizmoObjectManipulation::start_units_preview()
 bool GizmoObjectManipulation::stop_units_preview()
 {
     return std::exchange(m_units_preview_start, std::nullopt).has_value();
+}
+
+void GizmoObjectManipulation::other_units_tooltip_of_length(double shown_value) const
+{
+    other_units_tooltip(m_imperial_units ? shown_value * in_to_mm : shown_value, Quantity::Length, m_imperial_units);
 }
 
 bool GizmoObjectManipulation::imperial_units_shown() const
@@ -980,12 +986,15 @@ void GizmoObjectManipulation::do_render_move_window(ImGuiWrapper *imgui_wrapper,
     ImGui::SameLine(caption_max + index * space_size);
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_values[0][0], &display_position[0], 0.0f, 0.0f, "%.2f");
+    other_units_tooltip_of_length(display_position[0]);
     ImGui::SameLine(caption_max + unit_size + (++index) * space_size);
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_values[0][1], &display_position[1], 0.0f, 0.0f, "%.2f");
+    other_units_tooltip_of_length(display_position[1]);
     ImGui::SameLine(caption_max + (++index_unit) * unit_size + (++index) * space_size);
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_values[0][2], &display_position[2], 0.0f, 0.0f, "%.2f");
+    other_units_tooltip_of_length(display_position[2]);
     ImGui::SameLine(caption_max + (++index_unit) * unit_size + (++index) * space_size);
     render_unit_label(imgui_wrapper);
     bool is_avoid_one_update{false};
@@ -1555,12 +1564,15 @@ void GizmoObjectManipulation::do_render_scale_input_window(ImGuiWrapper* imgui_w
     ImGui::SameLine(caption_max + space_size);
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_scale_values[1][0], &display_size[0], 0.0f, 0.0f, "%.2f");
+    other_units_tooltip_of_length(display_size[0]);
     ImGui::SameLine(caption_max + unit_size + index * space_size);
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_scale_values[1][1], &display_size[1], 0.0f, 0.0f, "%.2f");
+    other_units_tooltip_of_length(display_size[1]);
     ImGui::SameLine(caption_max + (++index_unit) *unit_size + (++index) * space_size);
     ImGui::PushItemWidth(unit_size);
     ImGui::BBLInputDouble(label_scale_values[1][2], &display_size[2], 0.0f, 0.0f, "%.2f");
+    other_units_tooltip_of_length(display_size[2]);
     ImGui::SameLine(caption_max + (++index_unit) *unit_size + (++index) * space_size);
     render_unit_label(imgui_wrapper);
     for (int i = 0; i < display_size.size(); i++) {
