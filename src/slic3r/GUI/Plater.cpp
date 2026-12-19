@@ -264,6 +264,7 @@
 #include "Gizmos/GLGizmoSimplify.hpp" // create suggestion notification
 #include "Gizmos/GLGizmoSVG.hpp" // Drop SVG file
 #include "Gizmos/GizmoObjectManipulation.hpp"
+#include "OtherUnits.hpp"
 
 // BBS
 #include "Widgets/ProgressDialog.hpp"
@@ -24948,7 +24949,6 @@ void Plater::show_object_info()
     }
     // The units of the Move and Scale panels, so that holding Alt previews the other units here too.
     bool imperial_units = get_view3D_canvas3D()->get_gizmos_manager().get_object_manipulation().imperial_units_shown();
-    double koef = imperial_units ? GizmoObjectManipulation::mm_to_in : 1.0f;
 
     ModelVolume* vol = nullptr;
     Transform3d t;
@@ -24981,23 +24981,30 @@ void Plater::show_object_info()
     }
 
     //Vec3d size = vol ? vol->mesh().transformed_bounding_box(t).size() : model_object->instance_bounding_box(inst_idx).size();
-    // Inches to three decimals, a thousandth of an inch being finer than a printer can place.
-    const auto inches = [](double value) { return (boost::format("%.3f") % value).str(); };
-    if (imperial_units)
-        info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% in\n"))) % inches(size(0) * koef) % inches(size(1) * koef) % inches(size(2) * koef)).str();
-    else
-        info_text += (boost::format(_utf8(L("Size: %1% x %2% x %3% mm\n"))) %size(0) %size(1) %size(2)).str();
-
     const TriangleMeshStats& stats = vol ? vol->mesh().stats() : model_object->get_object_stl_stats();
-    double volume_val = stats.volume;
+    double volume_mm3 = stats.volume;
     if (vol)
-        volume_val *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
-    volume_val = volume_val * pow(koef,3);
-    if (imperial_units)
-        info_text += (boost::format(_utf8(L("Volume: %1% in³\n"))) % inches(volume_val)).str();
-    else
-        info_text += (boost::format(_utf8(L("Volume: %1% mm³\n"))) %volume_val).str();
+        volume_mm3 *= std::fabs(t.matrix().block(0, 0, 3, 3).determinant());
+
+    // The size and volume lines in either unit system: the box shows the units shown, and its hover tooltip the other.
+    const auto size_and_volume = [&size, volume_mm3](bool imperial) {
+        if (!imperial)
+            return (boost::format(_utf8(L("Size: %1% x %2% x %3% mm\n"))) % size(0) % size(1) % size(2)).str() +
+                   (boost::format(_utf8(L("Volume: %1% mm³\n"))) % volume_mm3).str();
+        // Inches to three decimals, a thousandth of an inch being finer than a printer can place.
+        const double k      = GizmoObjectManipulation::mm_to_in;
+        const auto   inches = [](double value) { return (boost::format("%.3f") % value).str(); };
+        return (boost::format(_utf8(L("Size: %1% x %2% x %3% in\n"))) % inches(size(0) * k) % inches(size(1) * k) % inches(size(2) * k)).str() +
+               (boost::format(_utf8(L("Volume: %1% in³\n"))) % inches(volume_mm3 * k * k * k)).str();
+    };
+    info_text += size_and_volume(imperial_units);
     info_text += (boost::format(_utf8(L("Triangles: %1%\n"))) %face_count).str();
+    // Preferences > Show the other units on hover.
+    std::string hover_text;
+    if (other_units_on_hover()) {
+        hover_text = size_and_volume(!imperial_units);
+        hover_text.pop_back(); // the last line's \n
+    }
 
     wxString info_manifold;
     int non_manifold_edges = 0;
@@ -25009,7 +25016,7 @@ void Plater::show_object_info()
 
     info_manifold = "<Error>" + info_manifold + "</Error>";
     info_text += into_u8(info_manifold);
-    notify_manager->bbl_show_objectsinfo_notification(info_text, non_manifold_edges > 0, !(p->current_panel == p->view3D));
+    notify_manager->bbl_show_objectsinfo_notification(info_text, non_manifold_edges > 0, !(p->current_panel == p->view3D), hover_text);
 }
 
 void Plater::refresh_object_info()

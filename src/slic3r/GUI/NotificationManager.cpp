@@ -367,6 +367,8 @@ void NotificationManager::PopNotification::render(GLCanvas3D& canvas, float init
         if (m_multiline && m_lines_count > 3)
 			render_minimize_button(imgui, win_pos.x, win_pos.y);
         render_close_button(imgui, win_size.x, win_size.y, win_pos.x, win_pos.y); // ORCA draw it after minimize button since its position related to minimize button
+		if (!m_data.hover_text.empty() && ImGui::IsWindowHovered())
+			imgui.tooltip(m_data.hover_text, ImGui::GetFontSize() * 20.f);
 	}
 
 	const bool gcode_window_visible = canvas.get_canvas_type() == GLCanvas3D::ECanvasType::CanvasPreview && wxGetApp().show_gcode_window();
@@ -3526,7 +3528,7 @@ void NotificationManager::bbl_close_preview_only_notification()
         }
 }
 
-void NotificationManager::bbl_show_objectsinfo_notification(const std::string &text, bool is_warning, bool is_hidden)
+void NotificationManager::bbl_show_objectsinfo_notification(const std::string &text, bool is_warning, bool is_hidden, const std::string &hover_text)
 {
     std::string hyper_text;
     auto callback = std::function<bool(wxEvtHandler *)>();
@@ -3541,6 +3543,7 @@ void NotificationManager::bbl_show_objectsinfo_notification(const std::string &t
     NotificationData data{NotificationType::BBLObjectInfo, NotificationLevel::PrintInfoNotificationLevel, BBL_NOTICE_MAX_INTERVAL, text, hyper_text, callback};
     if (is_warning)
         data.use_warn_color = true;
+    data.hover_text = hover_text;
 
     for (auto it = m_pop_notifications.begin(); it != m_pop_notifications.end();) {
         std::unique_ptr<PopNotification>& notification = *it;
