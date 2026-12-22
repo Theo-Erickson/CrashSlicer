@@ -101,7 +101,55 @@ std::string GLGizmoMove3D::get_tooltip() const
              +  "Y: " + format(show_position ? position(1) : m_displacement(1), 2) + "\n"
              + "[Z: " + format(show_position ? position(2) : m_displacement(2), 2) + "]";
     }
+    else if (m_tick_prefs.ticks_enabled) {
+        if (const SnapTick* tick = m_snap_ticks.hovered_tick())
+            return tick->label + "\n(click to snap)";
+    }
     return "";
+}
+
+void GLGizmoMove3D::update_hovered_tick(const wxMouseEvent& mouse_event)
+{
+    m_last_mouse_pos = { mouse_event.GetX(), mouse_event.GetY() };
+    if (!m_tick_prefs.ticks_enabled || !m_ticks_built || m_dragging)
+        return;
+    // A mouse move alone reuses the cached scene and skips on_render(), so the hover is found here
+    // and the scene is redrawn only when it changes.
+    const int old_hovered = m_snap_ticks.hovered_index();
+    if (m_snap_ticks.update_proximity(m_last_mouse_pos, wxGetApp().plater()->get_camera()) != old_hovered)
+        m_parent.set_as_dirty();
+}
+
+bool GLGizmoMove3D::snap_to_hovered_tick()
+{
+    const SnapTick* clicked = m_tick_prefs.ticks_enabled ? m_snap_ticks.try_click_snap() : nullptr;
+    if (clicked == nullptr)
+        return false;
+
+    Selection& sel = m_parent.get_selection();
+    sel.setup_cache();
+    const Vec3d cur = sel.get_bounding_box().center();
+    Vec3d target    = cur;
+    for (int ax = 0; ax < clicked->axes_count; ++ax) {
+        const int a = clicked->axes[ax];
+        if (a >= 0 && a <= 2)
+            target(a) = clicked->world_pos(a);
+    }
+    // Plate bottom Z tick: rest the object's base on the bed (bottom at Z=0)
+    // instead of sinking its center to 0.
+    if (clicked->category == TickCategory::PlateCenter && clicked->axes_count == 1 && clicked->axes[0] == 2)
+        target.z() = sel.get_bounding_box().size().z() * 0.5;
+
+    TransformationType tt;
+    tt.set_relative();
+    tt.set_world();
+    sel.translate(target - cur, tt);
+    m_parent.do_move(L("Snap to tick"));
+    // Rebuild the ticks around the new position
+    m_ticks_built = false;
+    m_snap_ticks.clear_snap();
+    set_dirty();
+    return true;
 }
 
 // ORCA: ray-triangle intersection helper (Möller-Trumbore)
@@ -140,6 +188,8 @@ void GLGizmoMove3D::on_set_hover_id()
 
 bool GLGizmoMove3D::on_mouse(const wxMouseEvent &mouse_event)
 {
+    update_hovered_tick(mouse_event);
+
     // ORCA: manually hit-test the plane handle quads using the mouse ray.
     // We do this before use_grabbers so that if the mouse is over a plane
     // quad we can set m_hover_id and handle drag ourselves.
@@ -237,6 +287,13 @@ bool GLGizmoMove3D::on_mouse(const wxMouseEvent &mouse_event)
         }
     }
 
+    // Plane handles win over ticks, ticks win over the axis arrows.
+    if (mouse_event.LeftDown())
+        m_tick_clicked = snap_to_hovered_tick();
+    // The release and the second half of a double click belong to the click on the tick:
+    // the canvas would deselect the object.
+    if (m_tick_clicked && (mouse_event.LeftDown() || mouse_event.LeftDClick() || mouse_event.LeftUp()))
+        return true;
     return use_grabbers(mouse_event);
 }
 
@@ -244,6 +301,7 @@ void GLGizmoMove3D::data_changed(bool is_serializing) {
     m_grabbers[2].enabled = !m_parent.get_selection().is_wipe_tower();
     m_grabbers[PLANE_ID_XZ].enabled = m_grabbers[2].enabled;
     m_grabbers[PLANE_ID_XY].enabled = m_grabbers[2].enabled;
+    m_ticks_built = false;
     change_cs_by_selection();
 }
 
@@ -321,6 +379,8 @@ void GLGizmoMove3D::on_stop_dragging()
 {
     m_parent.do_move(L("Gizmo-Move"));
     m_displacement = Vec3d::Zero();
+    m_snap_ticks.clear_snap();
+    m_ticks_built = false; // rebuild around the new position
 }
 
 void GLGizmoMove3D::on_dragging(const UpdateData& data)
@@ -560,6 +620,8 @@ void GLGizmoMove3D::on_render()
     // ORCA: draw plane handle quads on top
     render_plane_handles(base_matrix);
 
+    render_snap_ticks();
+
     if (m_object_manipulation->is_instance_coordinates()) {
 #if SLIC3R_OPENGL_ES
         GLShaderProgram* shader2 = wxGetApp().get_shader("dashed_lines");
@@ -594,6 +656,35 @@ void GLGizmoMove3D::on_render()
             shader2->stop_using();
         }
     }
+}
+
+void GLGizmoMove3D::render_snap_ticks()
+{
+    // ORCA: reload the preferences each frame so changes show at once
+    if (const SnapTickPrefs prefs = SnapTickPrefs::load(); prefs != m_tick_prefs) {
+        m_tick_prefs  = prefs;
+        m_ticks_built = false;
+    }
+    if (!m_tick_prefs.ticks_enabled)
+        return;
+
+    const auto  now = std::chrono::steady_clock::now();
+    const float dt  = m_ticks_built ? std::chrono::duration<float>(now - m_last_render_time).count() : 0.0f;
+    m_last_render_time = now;
+
+    // Built once, then fixed in world space until the selection changes or moves.
+    if (!m_ticks_built) {
+        const Vec2d plate_size(256.0, 256.0); // TODO: real bed size
+        const Vec3d world_pos = m_parent.get_selection().get_bounding_box().center();
+        m_snap_ticks.build_move_ticks(m_bounding_box, plate_size, world_pos, m_tick_prefs);
+        m_ticks_built = true;
+    }
+
+    const Camera& camera = wxGetApp().plater()->get_camera();
+    m_snap_ticks.update_proximity(m_last_mouse_pos, camera);
+    if (m_snap_ticks.update_timer(dt))
+        set_dirty();
+    m_snap_ticks.render(camera, m_tick_prefs.tick_style);
 }
 
 void GLGizmoMove3D::on_register_raycasters_for_picking()

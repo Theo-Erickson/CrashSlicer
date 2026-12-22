@@ -3,9 +3,12 @@
 
 #include "GLGizmoBase.hpp"
 #include "GizmoObjectManipulation.hpp"
+#include "GizmoSnapTicks.hpp"
+#include "SnapTickPrefs.hpp"
 #include "libslic3r/Point.hpp"
 #include "slic3r/GUI/GLModel.hpp"
 #include <array>
+#include <chrono>
 #include <string>
 #include <wx/event.h>
 #include "PlaneHandlePrefs.hpp"
@@ -63,6 +66,14 @@ class GLGizmoMove3D : public GLGizmoBase
     GLModel m_drag_plane_model;
     Vec3d   m_drag_plane_last_hs{ Vec3d::Zero() }; // rebuilt when bbox changes
 
+    // ORCA: click-to-snap tick marks
+    SnapTickPrefs    m_tick_prefs;
+    GizmoSnapTicks   m_snap_ticks;
+    std::chrono::steady_clock::time_point m_last_render_time;
+    bool  m_ticks_built    { false };
+    Point m_last_mouse_pos { 0, 0 };
+    bool  m_tick_clicked   { false }; // the last left press was on a tick
+
     //BBS: add size adjust related
     GizmoObjectManipulation* m_object_manipulation;
 
@@ -103,6 +114,9 @@ private:
     void   render_plane_handles(const Transform3d& base_matrix);
     void   render_drag_plane_overlay(const Transform3d& base_matrix);
     void   render_align_preview();
+    void   render_snap_ticks();
+    void   update_hovered_tick(const wxMouseEvent& mouse_event);
+    bool   snap_to_hovered_tick(); // true if a tick was hovered and the selection moved to it
     void   change_cs_by_selection(); // cs means coordinate system
 
 private:

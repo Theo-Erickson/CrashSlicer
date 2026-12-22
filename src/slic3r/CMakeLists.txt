@@ -358,6 +358,10 @@ set(SLIC3R_GUI_SOURCES
     GUI/Gizmos/GizmoEnums.hpp
     GUI/Gizmos/PlaneHandlePrefs.hpp
     GUI/Gizmos/PlaneHandlePrefs.cpp
+    GUI/Gizmos/GizmoSnapTicks.cpp
+    GUI/Gizmos/GizmoSnapTicks.hpp
+    GUI/Gizmos/SnapTickPrefs.cpp
+    GUI/Gizmos/SnapTickPrefs.hpp
     GUI/GLCanvas3D.cpp
     GUI/GLCanvas3D.hpp
     GUI/SequentialPrintClearance.hpp

@@ -4,6 +4,8 @@
 #include "GLGizmoBase.hpp"
 #include "GizmoObjectManipulation.hpp"
 #include "PlaneHandlePrefs.hpp"
+#include "GizmoSnapTicks.hpp"
+#include "SnapTickPrefs.hpp"
 
 #include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/Point.hpp"
@@ -11,6 +13,7 @@
 #include "slic3r/GUI/GLModel.hpp"
 #include <utility>
 #include <array>
+#include <chrono>
 #include <string>
 #include <wx/event.h>
 #include "libslic3r/Color.hpp"
@@ -79,6 +82,13 @@ class GLGizmoScale3D : public GLGizmoBase
     // ORCA: plane normal captured at drag start, used throughout the drag
     Vec3d m_plane_drag_normal{ Vec3d::Zero() };
 
+    // ORCA: click-to-snap tick marks
+    SnapTickPrefs    m_tick_prefs;
+    GizmoSnapTicks   m_snap_ticks;
+    std::chrono::steady_clock::time_point m_last_render_time;
+    bool  m_ticks_built    { false };
+    Point m_last_mouse_pos { 0, 0 };
+
     //BBS: add size adjust related
     GizmoObjectManipulation* m_object_manipulation;
 
@@ -117,6 +127,7 @@ protected:
     virtual void on_render_input_window(float x, float y, float bottom_limit) override;
 
 private:
+    void render_snap_ticks();
     void render_grabbers_connection(unsigned int id_1, unsigned int id_2, const ColorRGBA& color);
 
     void do_scale_along_axis(Axis axis, const UpdateData& data);
