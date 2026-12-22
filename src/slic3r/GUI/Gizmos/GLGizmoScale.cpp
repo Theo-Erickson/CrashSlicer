@@ -112,6 +112,8 @@ std::string GLGizmoScale3D::get_tooltip() const
 
 bool GLGizmoScale3D::on_mouse(const wxMouseEvent &mouse_event)
 {
+    // ORCA: the snap ticks are hit-tested against this position when they are drawn
+    m_last_mouse_pos = { mouse_event.GetX(), mouse_event.GetY() };
     if (mouse_event.Dragging()) {
         if (m_dragging) {
             // Apply new temporary scale factors
@@ -143,6 +145,7 @@ void GLGizmoScale3D::data_changed(bool is_serializing)
 
     set_scale(Vec3d::Ones());
 	
+    m_ticks_built = false;
     change_cs_by_selection();
 }
 
@@ -232,6 +235,7 @@ void GLGizmoScale3D::on_stop_dragging()
 {
     m_parent.do_scale(L("Gizmo-Scale"));
     m_starting.ctrl_down = false;
+    m_snap_ticks.clear_snap();
 }
 
 void GLGizmoScale3D::on_dragging(const UpdateData& data)
@@ -371,6 +375,38 @@ void GLGizmoScale3D::on_render()
         render_grabbers(grabber_mean_size);
         shader->stop_using();
     }
+
+    render_snap_ticks();
+}
+
+void GLGizmoScale3D::render_snap_ticks()
+{
+    // ORCA: reload the preferences each frame so changes show at once
+    if (const SnapTickPrefs prefs = SnapTickPrefs::load(); prefs != m_tick_prefs) {
+        m_tick_prefs  = prefs;
+        m_ticks_built = false;
+    }
+    if (!m_tick_prefs.ticks_enabled)
+        return;
+
+    const auto  now = std::chrono::steady_clock::now();
+    const float dt  = m_ticks_built ? std::chrono::duration<float>(now - m_last_render_time).count() : 0.0f;
+    m_last_render_time = now;
+
+    // Built once, then fixed in world space until the selection changes or moves.
+    if (!m_ticks_built) {
+        const bool off_bed = m_parent.get_selection().get_bounding_box().center().z() > 0.1;
+        m_snap_ticks.build_scale_ticks(m_bounding_box, off_bed);
+        m_ticks_built = true;
+    }
+
+    const Camera& camera = wxGetApp().plater()->get_camera();
+    m_snap_ticks.update_proximity(m_last_mouse_pos, camera);
+    if (m_snap_ticks.update_timer(dt))
+        set_dirty();
+    m_snap_ticks.render(camera, m_tick_prefs.tick_style);
+    if (const SnapTick* tick = m_snap_ticks.hovered_tick())
+        m_parent.set_tooltip(tick->label + "\n(click to snap)");
 }
 
 void GLGizmoScale3D::on_register_raycasters_for_picking()
