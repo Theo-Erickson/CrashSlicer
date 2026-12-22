@@ -8,6 +8,7 @@
 #include "MainFrame.hpp"
 #include "WebViewDialog.hpp"
 #include "Plater.hpp"
+#include "GLCanvas3D.hpp"
 #include "MsgDialog.hpp"
 #include "I18N.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -2153,6 +2154,110 @@ void PreferencesDialog::create_items()
     add_preference_rows(g_sizer, "online");
     end_tab();
 
+    //////////////////////////
+    //// GIZMO TAB
+    /////////////////////////////////////
+    m_pref_tabs->AppendItem(_L("Gizmo"));
+    f_sizers.push_back(new wxFlexGridSizer(1, 1, v_gap, 0));
+    g_sizer = f_sizers.back();
+    g_sizer->AddGrowableCol(0, 1);
+ 
+    auto repaint_canvas = []() {
+        if (Plater* p = wxGetApp().plater())
+            p->canvas3D()->set_as_dirty();
+    };
+ 
+    //// GIZMO > Plane Handles
+    g_sizer->Add(create_item_title(_L("Plane Handles")), 1, wxEXPAND);
+ 
+    // Handle position
+    {
+        std::vector<wxString>    position_labels = {
+            _L("At arrow end"), _L("At intersection"), _L("Midpoint"),
+        };
+        std::vector<std::string> position_keys = {
+            "at_arrow_end", "intersection", "midpoint",
+        };
+        const std::string cur_pos = app_config->get("plane_handle_position");
+        int pos_idx = 0;
+        if      (cur_pos == "intersection") pos_idx = 1;
+        else if (cur_pos == "midpoint")     pos_idx = 2;
+        wxBoxSizer* sizer_pos; ComboBox* combo_pos;
+        std::tie(sizer_pos, combo_pos) = create_item_combobox_base(
+            _L("Handle position"),
+            _L("Where the plane constraint squares are placed."),
+            "plane_handle_position", position_labels, pos_idx
+        );
+        combo_pos->GetDropDown().Bind(wxEVT_COMBOBOX,
+            [this, position_keys, repaint_canvas](wxCommandEvent& e) {
+                int sel = e.GetSelection();
+                if (sel >= 0 && sel < (int)position_keys.size())
+                    app_config->set("plane_handle_position", position_keys[sel]);
+                repaint_canvas(); e.Skip();
+            });
+        g_sizer->Add(sizer_pos);
+    }
+ 
+    // Handle shape
+    {
+        std::vector<wxString>    shape_labels = { _L("Square"), _L("Circle") };
+        std::vector<std::string> shape_keys   = { "square",     "circle"     };
+        const std::string cur_shape = app_config->get("plane_handle_shape");
+        int shape_idx = (cur_shape == "circle") ? 1 : 0;
+        wxBoxSizer* sizer_shape; ComboBox* combo_shape;
+        std::tie(sizer_shape, combo_shape) = create_item_combobox_base(
+            _L("Handle shape"),
+            _L("Square: rectangle with border.  Circle: disc with ring."),
+            "plane_handle_shape", shape_labels, shape_idx
+        );
+        combo_shape->GetDropDown().Bind(wxEVT_COMBOBOX,
+            [this, shape_keys, repaint_canvas](wxCommandEvent& e) {
+                int sel = e.GetSelection();
+                if (sel >= 0 && sel < (int)shape_keys.size())
+                    app_config->set("plane_handle_shape", shape_keys[sel]);
+                repaint_canvas(); e.Skip();
+            });
+        g_sizer->Add(sizer_shape);
+    }
+ 
+    // Handle size
+    {
+        if (app_config->get("plane_handle_size_pct").empty())
+            app_config->set("plane_handle_size_pct", "100");
+        g_sizer->Add(create_item_spinctrl(
+            _L("Handle size"), "",
+            _L("%"),
+            _L("Size of the plane handles as a percentage of the default size.\n"
+               "100% = default.  Range: 0-500%."),
+            "plane_handle_size_pct", 0, 500,
+            [repaint_canvas](int){ repaint_canvas(); }
+        ));
+    }
+ 
+    // Drag plane opacity
+    {
+        std::string alpha_str = app_config->get("plane_handle_drag_opacity");
+        if (!alpha_str.empty() && alpha_str.find('.') != std::string::npos) {
+            try {
+                int pct = static_cast<int>(std::stof(alpha_str) * 100.0f + 0.5f);
+                app_config->set("plane_handle_drag_opacity", std::to_string(pct));
+            } catch (...) { app_config->set("plane_handle_drag_opacity", "10"); }
+        } else if (alpha_str.empty()) {
+            app_config->set("plane_handle_drag_opacity", "10");
+        }
+        g_sizer->Add(create_item_spinctrl(
+            _L("Drag plane opacity"), "",
+            _L("%"),
+            _L("Opacity of the translucent plane shown during a plane-constrained drag.\n"
+               "0% = invisible, 100% = fully opaque.  Default: 10%."),
+            "plane_handle_drag_opacity", 0, 100,
+            [repaint_canvas](int){ repaint_canvas(); }
+        ));
+    }
+ 
+    g_sizer->AddSpacer(FromDIP(10));
+    sizer_page->Add(g_sizer, 0, wxEXPAND);
+    
     //////////////////////////
     //// DEVELOPER TAB
     /////////////////////////////////////
