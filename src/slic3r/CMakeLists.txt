@@ -355,6 +355,9 @@ set(SLIC3R_GUI_SOURCES
     GUI/Gizmos/GLGizmoTextureDisplacement.hpp
     GUI/Gizmos/GLGizmoUtils.cpp
     GUI/Gizmos/GLGizmoUtils.hpp
+    GUI/Gizmos/GizmoEnums.hpp
+    GUI/Gizmos/PlaneHandlePrefs.hpp
+    GUI/Gizmos/PlaneHandlePrefs.cpp
     GUI/GLCanvas3D.cpp
     GUI/GLCanvas3D.hpp
     GUI/SequentialPrintClearance.hpp
