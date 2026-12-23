@@ -14,6 +14,7 @@ namespace GUI {
 // ---------------------------------------------------------------------------
 // AppConfig key names
 // ---------------------------------------------------------------------------
+static constexpr const char* K_ENABLED          = "plane_handles_enabled";
 static constexpr const char* K_POSITION         = "plane_handle_position";
 static constexpr const char* K_SHAPE            = "plane_handle_shape";
 static constexpr const char* K_SIZE_PCT         = "plane_handle_size_pct";
@@ -41,6 +42,8 @@ PlaneHandlePrefs PlaneHandlePrefs::load()
     if (!cfg) return p;
 
     // Plane handle
+    p.enabled = cfg->get(K_ENABLED).empty() || cfg->get_bool(K_ENABLED);
+
     const std::string pos = cfg->get(K_POSITION);
     if      (pos == "intersection") p.position = PlaneHandlePosition::AtIntersection;
     else if (pos == "midpoint")     p.position = PlaneHandlePosition::Midpoint;
@@ -76,6 +79,7 @@ void PlaneHandlePrefs::save() const
     if (!cfg) return;
 
     // Plane handle
+    cfg->set_bool(K_ENABLED, enabled);
     switch (position) {
     case PlaneHandlePosition::AtIntersection: cfg->set(K_POSITION, "intersection"); break;
     case PlaneHandlePosition::Midpoint:       cfg->set(K_POSITION, "midpoint");     break;

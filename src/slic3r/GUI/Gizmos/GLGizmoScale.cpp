@@ -226,7 +226,7 @@ bool GLGizmoScale3D::on_mouse(const wxMouseEvent &mouse_event)
         };
 
         for (const auto& t : tests) {
-            if (!m_grabbers[t.id].enabled) continue;
+            if (!m_plane_prefs.enabled || !m_grabbers[t.id].enabled) continue;
             Vec3d c0, c1, c2, c3;
             world_quad(t.id, t.u, t.v, sz, c0, c1, c2, c3);
             double hit_t = 0.0;
@@ -759,6 +759,9 @@ void GLGizmoScale3D::rebuild_plane_quads()
 
 void GLGizmoScale3D::render_plane_handles(const Transform3d& base_matrix)
 {
+    if (!m_plane_prefs.enabled)
+        return;
+
     const int plane_grabber_ids[3] = { SCALE_PLANE_ID_YZ, SCALE_PLANE_ID_XZ, SCALE_PLANE_ID_XY };
     const Camera& camera = wxGetApp().plater()->get_camera();
 
