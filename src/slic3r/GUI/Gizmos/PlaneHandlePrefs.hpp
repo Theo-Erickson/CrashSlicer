@@ -13,6 +13,7 @@ namespace GUI {
 struct PlaneHandlePrefs
 {
     // --- Plane handle ---
+    bool                enabled           { true };
     PlaneHandlePosition position           { PlaneHandlePosition::AtArrowEnd };
     PlaneHandleShape    shape              { PlaneHandleShape::Square };
     float               size_pct          { 100.0f };
@@ -23,7 +24,8 @@ struct PlaneHandlePrefs
 
     bool operator==(const PlaneHandlePrefs& o) const
     {
-        return position            == o.position
+        return enabled             == o.enabled
+            && position            == o.position
             && shape               == o.shape
             && size_pct            == o.size_pct
             && drag_plane_opacity  == o.drag_plane_opacity;

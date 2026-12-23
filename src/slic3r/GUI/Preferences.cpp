@@ -1194,6 +1194,10 @@ wxBoxSizer *PreferencesDialog::create_item_checkbox(wxString title, wxString too
             if (m_dim_previous_layers_brightness_input)
                 m_dim_previous_layers_brightness_input->Enable(app_config->get_bool(param));
         }
+        else if (param == "plane_handles_enabled") {
+            if (Plater* plater = wxGetApp().plater())
+                plater->canvas3D()->set_as_dirty();
+        }
         else if (param == "developer_mode") {
             m_developer_mode_def = app_config->get("developer_mode");
         }
@@ -2248,6 +2252,15 @@ void PreferencesDialog::create_items()
  
     //// GIZMO > Plane Handles
     g_sizer->Add(create_item_title(_L("Plane Handles")), 1, wxEXPAND);
+ 
+    // Enable
+    if (app_config->get("plane_handles_enabled").empty())
+        app_config->set_bool("plane_handles_enabled", true);
+    g_sizer->Add(create_item_checkbox(
+        _L("Enable plane handles"),
+        _L("Show handles on the Move and Scale gizmos that drag along two axes at once."),
+        "plane_handles_enabled"
+    ));
  
     // Handle position
     {
