@@ -14,6 +14,7 @@
 #include "Search.hpp"
 #include "OG_CustomCtrl.hpp"
 #include "FavoriteSettings.hpp"
+#include "slic3r/GUI/CrashSlicer/FeatureRegistry.hpp"
 
 #include "libslic3r/Config.hpp"
 #include <boost/any.hpp>
@@ -657,7 +658,8 @@ void Tab::create_preset_tab()
     m_top_sizer = new wxBoxSizer( wxHORIZONTAL );
 
     // The Favorites button, left of the preset list.
-    if (supports_favorites()) {
+    // CrashSlicer: not while the Features hub has favorite settings turned off (takes effect at the next start).
+    if (supports_favorites() && cs::feature_on("favorite_settings")) {
         add_scaled_button(m_top_panel, &m_btn_favorites, "score_star_outline");
         m_btn_favorites->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { toggle_favorites_view(); });
         update_favorites_button();

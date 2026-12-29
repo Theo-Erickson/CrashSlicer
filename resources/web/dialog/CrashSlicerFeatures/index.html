@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrashSlicer features</title>
+  <link rel="stylesheet" type="text/css" href="../../include/global.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="hub">
+    <nav id="list" class="hub-list thin-scroll" role="listbox" data-i18n-aria-label="list_label" aria-label="Features"></nav>
+    <section id="detail" class="hub-detail" hidden>
+      <div id="media" class="hub-media"></div>
+      <div class="hub-head">
+        <h1 id="name" class="hub-name"></h1>
+        <label id="switchRow" class="hub-switch">
+          <span id="switchText"></span>
+          <input id="switch" type="checkbox" aria-labelledby="name">
+        </label>
+      </div>
+      <div id="meta" class="hub-meta"></div>
+      <button id="branch" class="hub-link" type="button" hidden></button>
+      <div id="restart" class="hub-restart" data-i18n="restart" hidden>Takes effect after restart</div>
+      <div id="error" class="hub-error" role="status" aria-live="polite" hidden></div>
+      <p id="description" class="hub-description"></p>
+      <p id="hint" class="hub-hint" hidden></p>
+      <button id="settings" class="ButtonStyleRegular ButtonTypeChoice" type="button" data-i18n="open_settings" hidden>Open settings</button>
+    </section>
+    <div id="empty" class="hub-empty" data-i18n="empty" hidden>No features found</div>
+  </main>
+  <footer class="hub-footer">
+    <label><input id="showOnUpdate" type="checkbox"> <span data-i18n="show_on_update">Show this window when CrashSlicer adds a feature</span></label>
+    <span id="appVersion"></span>
+  </footer>
+  <script src="../../include/i18n.js"></script>
+  <script src="features.js"></script>
+</body>
+</html>

@@ -1,3 +1,5 @@
+src/slic3r/GUI/CrashSlicer/FeatureRegistry.cpp
+src/slic3r/GUI/CrashSlicer/FeaturesDialog.cpp
 src/slic3r/GUI/DeviceCore/DevBed.cpp
 src/slic3r/GUI/DeviceCore/DevBed.h
 src/slic3r/GUI/DeviceCore/DevConfig.h

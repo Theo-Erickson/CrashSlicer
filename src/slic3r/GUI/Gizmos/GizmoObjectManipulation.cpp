@@ -13,6 +13,7 @@
 //#include "I18N.hpp"
 #include "GLGizmosManager.hpp"
 #include "GLGizmoAlignment.hpp"
+#include "slic3r/GUI/CrashSlicer/FeatureRegistry.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
@@ -773,6 +774,10 @@ void GizmoObjectManipulation::track_focused_field(unsigned int active_id, const 
 
 void GizmoObjectManipulation::end_edit_on_selection_change()
 {
+    if (!cs::feature_on("copy_paste_transform")) { // CrashSlicer: turned off in the Features hub
+        m_edit_selection.clear();
+        return;
+    }
     // Clicking another object selects it without taking focus from the field being edited. The field has just
     // written its text to the new selection's value, so ending the edit now applies that value to the clicked object.
     const Selection::IndicesList &selected = m_glcanvas.get_selection().get_volume_idxs();
@@ -1801,6 +1806,8 @@ void GizmoObjectManipulation::fill_clipboard_from_world(const Geometry::Transfor
 
 void GizmoObjectManipulation::clipboard_copy(const std::string &slot)
 {
+    if (!cs::feature_on("copy_paste_transform")) // CrashSlicer: turned off in the Features hub
+        return;
     std::optional<Geometry::Transformation> world_opt = get_selection_world_transformation();
     if (!world_opt)
         return;
@@ -1855,6 +1862,8 @@ int GizmoObjectManipulation::eyedropper_validity(const GLVolume *donor) const
 
 void GizmoObjectManipulation::eyedropper_commit(const GLVolume *donor, bool alt_pick_part)
 {
+    if (!cs::feature_on("copy_paste_transform")) // CrashSlicer: turned off in the Features hub
+        return;
     if (donor == nullptr || eyedropper_validity(donor) != 1)
         return;
 
@@ -1922,6 +1931,8 @@ void GizmoObjectManipulation::eyedropper_commit_from(int obj_idx, int inst_idx, 
 
 void GizmoObjectManipulation::clipboard_paste(const std::string &slot)
 {
+    if (!cs::feature_on("copy_paste_transform")) // CrashSlicer: turned off in the Features hub
+        return;
     if (!m_cache.is_valid())
         return;
     const TransformClipboard &c   = m_transform_clipboard;
@@ -2077,6 +2088,8 @@ void GizmoObjectManipulation::clipboard_paste(const std::string &slot)
 
 void GizmoObjectManipulation::do_render_clipboard_window(ImGuiWrapper *imgui_wrapper, std::initializer_list<const char *> surfaced_slots)
 {
+    if (!cs::feature_on("copy_paste_transform")) // CrashSlicer: turned off in the Features hub
+        return;
     TransformClipboard &c          = m_transform_clipboard;
     const float         space_size = imgui_wrapper->get_style_scaling() * 8;
 

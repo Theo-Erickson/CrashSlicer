@@ -1482,6 +1482,8 @@ public:
     //BBS: add only gcode mode
     // Stops toolpath playback and hides its timeline. Call it when the user leaves the Preview.
     void stop_path_preview();
+    // CrashSlicer: re-read the alignment snap settings after the Features hub changed them.
+    void reload_snap_settings();
     void load_gcode_preview(const GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors,
         const std::vector<std::string>& str_color_print_colors, bool only_gcode);
     void set_gcode_view_type(libvgcode::EViewType type) { return m_gcode_viewer.set_view_type(type); }

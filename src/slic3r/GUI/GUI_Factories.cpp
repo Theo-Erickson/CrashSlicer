@@ -20,6 +20,7 @@
 #include "Gizmos/GLGizmoEmboss.hpp"
 #include "Gizmos/GLGizmoSVG.hpp"
 #include "UserModels.hpp"
+#include "slic3r/GUI/CrashSlicer/FeatureRegistry.hpp"
 #include "NotificationManager.hpp"
 #include "format.hpp"
 #include "Preferences.hpp"
@@ -851,7 +852,8 @@ void MenuFactory::update_user_models_submenu(wxMenu* menu)
     // One context menu shows at a time, and each is rebuilt here before it shows, so the other menu's entries can go.
     m_user_models_actions.clear();
 
-    const std::string folder = wxGetApp().app_config->get(UserModels::FOLDER_KEY);
+    // CrashSlicer: while the Features hub has the menu turned off, act as if no folder were chosen. The folder is kept.
+    const std::string folder = cs::feature_on("user_models") ? wxGetApp().app_config->get(UserModels::FOLDER_KEY) : std::string();
     const auto        handy  = m_handy_models_items.find(menu);
     if (folder.empty() || handy == m_handy_models_items.end())
         return; // the feature is off until a folder is chosen in Preferences

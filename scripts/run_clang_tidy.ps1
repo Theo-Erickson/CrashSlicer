@@ -216,10 +216,10 @@ if ($LASTEXITCODE -ne 0) {
     throw "Configuring failed; the full log is in $Log."
 }
 $HashLog = Join-Path $BuildDir "git_commit_hash.log"
-Invoke-Quiet { & cmake --build $BuildDir --target git_commit_hash_header } $HashLog
+Invoke-Quiet { & cmake --build $BuildDir --target git_commit_hash_header crashslicer_feature_dates } $HashLog
 if ($LASTEXITCODE -ne 0) {
     Get-Content -LiteralPath $HashLog -Tail 20
-    throw "Generating git_commit_hash.h failed; the full log is in $HashLog."
+    throw "Generating git_commit_hash.h or crashslicer_feature_dates.hpp failed; the full log is in $HashLog."
 }
 
 # --- Base revision ------------------------------------------------------------

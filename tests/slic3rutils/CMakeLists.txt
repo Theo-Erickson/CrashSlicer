@@ -34,6 +34,8 @@ add_executable(${_TEST_NAME}_tests
     test_web_media_controller.cpp
     test_part_plate.cpp
     test_print_status.cpp
+    # CrashSlicer: the Features hub's manifest, seen record and switches.
+    test_feature_hub.cpp
     test_scene_raycaster.cpp
     test_scene_benchmark.cpp
     test_preview_frame_rate_monitor.cpp
@@ -117,6 +119,8 @@ if (MSVC)
 endif ()
 
 target_link_libraries(${_TEST_NAME}_tests test_common libslic3r_gui libslic3r pybind11::embed Catch2::Catch2WithMain)
+# CrashSlicer: crashslicer_feature_dates.hpp, generated with libslic3r_gui, for test_feature_hub.cpp.
+target_include_directories(${_TEST_NAME}_tests PRIVATE ${CMAKE_BINARY_DIR}/src/slic3r)
 if (SLIC3R_PCH AND NOT SLIC3R_SYNTAXONLY)
     add_precompiled_header(${_TEST_NAME}_tests ${CMAKE_SOURCE_DIR}/src/slic3r/pchheader.hpp FORCEINCLUDE)
 endif ()

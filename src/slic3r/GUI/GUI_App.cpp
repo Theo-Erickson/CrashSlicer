@@ -204,6 +204,9 @@
 #include "AgentActivityPanel.hpp"
 #include "RunScriptPanel.hpp"
 #include "GLCanvas3D.hpp"
+#include "CrashSlicer/FeatureManifest.hpp"
+#include "CrashSlicer/FeatureRegistry.hpp"
+#include "CrashSlicer/FeaturesDialog.hpp"
 #include "EncodedFilament.hpp"
 #include "GeneratedConfig.hpp"
 
@@ -1167,6 +1170,9 @@ void GUI_App::post_init()
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << " sync_user_preset: false";
     }
 
+    if (is_editor())
+        cs::note_features_at_startup(); // CrashSlicer: for the Features hub's restart notes
+
     // The extra CallAfter() is needed because of Mac, where this is the only way
     // to popup a modal dialog on start without screwing combo boxes.
     // This is ugly but I honestly found no better way to do it.
@@ -1191,6 +1197,26 @@ void GUI_App::post_init()
               // this->check_privacy_version(0);
               request_user_handle(0, cloud_provider);
             }
+
+            // CrashSlicer: open the Features hub on first launch, and when an update added a feature (unless turned
+            // off). Here, after the setup wizard: a CallAfter() of its own would run inside the wizard's modal loop.
+            // Not in the G-code viewer, not in a run started for MCP or a script (the MCP preference alone is an
+            // ordinary run), and not when files were passed. While a web view is still being set up (macOS), the wizard
+            // opens later, on a timer: leave the hub for the next start rather than put the wizard on top of it.
+            if (is_editor() && !init_params->mcp.enable && init_params->mcp.run_file.empty() &&
+                init_params->input_files.empty() && init_params->load_configs.empty() &&
+                !is_closing() && !is_adding_script_handler() && plater_ != nullptr &&
+                cs::should_auto_open(cs::features(), cs::seen_record(), cs::show_on_update()))
+                // Through the plater's own queue, behind the event of trigger_restore_project(), which may ask whether to
+                // restore unsaved items. This then runs while that question is open: leave the hub for the next start.
+                plater_->CallAfter([this] {
+                    const bool question_open = std::any_of(wxTopLevelWindows.begin(), wxTopLevelWindows.end(), [](wxWindow* win) {
+                        const auto* dialog = dynamic_cast<wxDialog*>(win);
+                        return dialog != nullptr && dialog->IsModal();
+                    });
+                    if (!is_closing() && !question_open && mainframe != nullptr)
+                        cs::open_features_dialog(mainframe);
+                });
         });
     }
 
@@ -5299,6 +5325,7 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
     update_publish_status();
 
     m_is_recreating_gui = false;
+    cs::note_features_after_rebuild();
     if (m_automation)
         m_automation->resume();
     if (m_run_script_panel)

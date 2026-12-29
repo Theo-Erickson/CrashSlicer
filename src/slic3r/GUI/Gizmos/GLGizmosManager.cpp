@@ -2,6 +2,7 @@
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/3DScene.hpp"
 #include "slic3r/GUI/Camera.hpp"
+#include "slic3r/GUI/CrashSlicer/FeatureRegistry.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/Shortcuts.hpp"
 #include "slic3r/GUI/ToolbarLayout.hpp"
@@ -707,6 +708,9 @@ bool GLGizmosManager::open_gizmo_by_shortcut(Shortcut shortcut)
 
 bool GLGizmosManager::cycle_gizmo(bool between_groups, bool forward)
 {
+    // CrashSlicer: the Features hub can turn tool cycling off; the key then does what it did before.
+    if (!cs::feature_on("gizmo_cycling"))
+        return false;
     if (!m_enabled || m_current == Undefined || m_parent.get_canvas_type() == GLCanvas3D::CanvasAssembleView)
         return false;
 

@@ -120,6 +120,7 @@
 
 #include "slic3r/GUI/Gizmos/GLGizmoPainterBase.hpp"
 #include "slic3r/GUI/AlignmentSnapTool.hpp"
+#include "slic3r/GUI/CrashSlicer/FeatureRegistry.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 #include "slic3r/Utils/MacDarkMode.hpp"
 #include "slic3r/plugin/PluginManager.hpp"
@@ -4688,6 +4689,12 @@ void GLCanvas3D::set_shell_transparence(float alpha){
 }
 void GLCanvas3D::stop_path_preview() { m_path_preview_player->leave(); }
 
+void GLCanvas3D::reload_snap_settings()
+{
+    m_snap->load_settings();
+    set_as_dirty();
+}
+
 //BBS: add only gcode mode
 void GLCanvas3D::load_gcode_preview(const GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors, const std::vector<std::string>& str_color_print_colors, bool only_gcode)
 {
@@ -6986,6 +6993,8 @@ std::string GLCanvas3D::transfer_value_tooltip()
 {
     // A Move, Rotate or Scale field being edited is applied to another object when that object is clicked.
     // Say so while such an object is hovered.
+    if (!cs::feature_on("copy_paste_transform")) // CrashSlicer: turned off in the Features hub
+        return {};
     const GLGizmosManager::EType type = m_gizmos.get_current_type();
     if (type != GLGizmosManager::Move && type != GLGizmosManager::Rotate && type != GLGizmosManager::Scale)
         return {};
@@ -11606,11 +11615,19 @@ void GLCanvas3D::_render_gcode_overlay(int canvas_width, int canvas_height)
 #endif // WIN32
 
     m_gcode_viewer.get_layers_slider()->set_bottom_margin(get_preview_toolbar_height() * sc);
+    // CrashSlicer: the Features hub can turn the path preview player off. Leaving stops a playback that was running, and
+    // the moves slider, drawn next, gets back the room the player's button took.
+    const bool path_player_on = cs::feature_on("path_preview_player");
+    if (!path_player_on) {
+        m_path_preview_player->leave();
+        m_gcode_viewer.get_moves_slider()->set_left_clearance(0.0f);
+    }
     m_gcode_viewer.render_overlay(canvas_width, canvas_height, SLIDER_RIGHT_MARGIN * GCODE_VIEWER_SLIDER_SCALE);
     // Before apply_gcode_sliders(), which redraws after a click on the one layer mode button
     if (m_gcode_viewer.has_data()) {
         _render_preview_toolbar();
-        m_path_preview_player->render();
+        if (path_player_on)
+            m_path_preview_player->render();
     }
 
     send_layer_ticks_changes();
