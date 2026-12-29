@@ -236,7 +236,7 @@ if ! cmake "${cmake_args[@]}" >"$BUILD_DIR/configure.log" 2>&1; then
     [ "$OS" = Linux ] && echo "Missing system libraries? Install them with: ./build_linux.sh -u" >&2
     exit 1
 fi
-cmake --build "$BUILD_DIR" --target git_commit_hash_header >/dev/null
+cmake --build "$BUILD_DIR" --target git_commit_hash_header crashslicer_feature_dates >/dev/null
 
 # --- Base revision ------------------------------------------------------------
 

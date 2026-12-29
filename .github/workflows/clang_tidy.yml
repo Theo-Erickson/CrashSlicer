@@ -150,10 +150,10 @@ jobs:
           -DSLIC3R_PCH=OFF -DORCA_TOOLS=ON -DBUILD_TESTS=ON
           -DDEP_BUILD_DIR=${{ github.workspace }}/deps/build
 
-      # The one header the build generates rather than the configure.
-      - name: Generate git_commit_hash.h
+      # The headers the build generates rather than the configure.
+      - name: Generate git_commit_hash.h and crashslicer_feature_dates.hpp
         if: steps.changes.outputs.cpp == 'true'
-        run: cmake --build build-tidy --target git_commit_hash_header
+        run: cmake --build build-tidy --target git_commit_hash_header crashslicer_feature_dates
 
       - name: Run clang-tidy on the changed lines
         if: steps.changes.outputs.cpp == 'true'
