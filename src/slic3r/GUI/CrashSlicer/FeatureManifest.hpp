@@ -35,6 +35,7 @@ struct FeatureEntry
     std::string  category; // modeling, interface, preview, plugins or branding
     std::string  version;  // MAJOR.MINOR, bumped by hand when the feature's behavior changes
     std::string  gif;      // file name in resources/crashslicer/features, or ""
+    std::string  branch;   // the git branch it was built on, or ""
     SwitchKind   switch_kind = SwitchKind::None;
     std::string  switch_key;
     std::string  switch_section;
@@ -52,11 +53,14 @@ struct ManifestResult
 };
 
 // Reads the manifest. An entry with a bad id, a duplicate id, an unknown category, a version that is not MAJOR.MINOR,
-// an unknown switch or settings kind, or a switch missing its key is skipped and named in `errors`. A document that is
-// not an array gives no features and one error.
+// a branch name with odd characters, an unknown switch or settings kind, or a switch missing its key is skipped and
+// named in `errors`. A document that is not an array gives no features and one error.
 ManifestResult parse_manifest(const nlohmann::json& doc);
 
 bool valid_version(const std::string& version);
+
+// The page of the feature's branch on CrashSlicer's GitHub, or "" for a feature without one.
+std::string branch_url(const FeatureEntry& feature);
 
 // Whether a Gate or Section switch whose stored value is `stored` is on; `when_absent` while nothing is stored.
 bool stored_switch_on(const std::string& stored, bool when_absent);

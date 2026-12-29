@@ -65,11 +65,13 @@ TEST_CASE("Bad manifest entries are skipped with an error each", "[FeatureHub]")
     doc.push_back("not an object");
     doc.push_back(one("odd_category", "1.0", {{"kind", "gate"}}));
     doc.back()["category"] = "modelling";
+    doc.push_back(one("odd_branch", "1.0", {{"kind", "gate"}}));
+    doc.back()["branch"] = "feat/x?y=1";
 
     const ManifestResult r = parse_manifest(doc);
     REQUIRE(r.features.size() == 1);
     CHECK(r.features.front().id == "good");
-    CHECK(r.errors.size() == 7);
+    CHECK(r.errors.size() == 8);
 }
 
 TEST_CASE("A manifest that is not an array gives no features and one error", "[FeatureHub]")
@@ -77,6 +79,19 @@ TEST_CASE("A manifest that is not an array gives no features and one error", "[F
     const ManifestResult r = parse_manifest(nlohmann::json::object());
     CHECK(r.features.empty());
     CHECK(r.errors.size() == 1);
+}
+
+TEST_CASE("A feature with a branch links to it on GitHub, and one without has no link", "[FeatureHub]")
+{
+    nlohmann::json doc = nlohmann::json::array();
+    doc.push_back(one("a", "1.0", {{"kind", "gate"}}));
+    doc.push_back(one("b", "1.0", {{"kind", "gate"}}));
+    doc[0]["branch"] = "feat/some-thing_2.0";
+
+    const ManifestResult r = parse_manifest(doc);
+    REQUIRE(r.features.size() == 2);
+    CHECK(branch_url(r.features[0]) == "https://github.com/Theo-Erickson/CrashSlicer/tree/feat/some-thing_2.0");
+    CHECK(branch_url(r.features[1]).empty());
 }
 
 TEST_CASE("Versions are MAJOR.MINOR", "[FeatureHub]")

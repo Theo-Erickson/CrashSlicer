@@ -28,6 +28,14 @@ bool valid_category(const std::string& category)
            category == "branding";
 }
 
+// Only what a branch of ours is named with, as the name goes into a web address.
+bool valid_branch(const std::string& branch)
+{
+    return std::all_of(branch.begin(), branch.end(), [](unsigned char c) {
+        return std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.';
+    });
+}
+
 std::string text_of(const nlohmann::json& obj, const char* key)
 {
     const auto it = obj.find(key);
@@ -137,6 +145,7 @@ ManifestResult parse_manifest(const nlohmann::json& doc)
         f.category = text_of(e, "category");
         f.version  = text_of(e, "version");
         f.gif      = text_of(e, "gif");
+        f.branch   = text_of(e, "branch");
         if (const auto it = e.find("restart_needed"); it != e.end() && it->is_boolean())
             f.restart_needed = it->get<bool>();
         std::string error;
@@ -148,6 +157,8 @@ ManifestResult parse_manifest(const nlohmann::json& doc)
             error = "unknown category \"" + f.category + "\"";
         else if (!valid_version(f.version))
             error = "bad version \"" + f.version + "\"";
+        else if (!valid_branch(f.branch))
+            error = "bad branch \"" + f.branch + "\"";
         else if (read_switch(e.value("switch", nlohmann::json()), f, error))
             read_settings(e.value("settings", nlohmann::json()), f, error); // sets `error` when it refuses
         if (!error.empty()) {
@@ -158,6 +169,11 @@ ManifestResult parse_manifest(const nlohmann::json& doc)
         result.features.push_back(std::move(f));
     }
     return result;
+}
+
+std::string branch_url(const FeatureEntry& feature)
+{
+    return feature.branch.empty() ? std::string() : "https://github.com/Theo-Erickson/CrashSlicer/tree/" + feature.branch;
 }
 
 bool stored_switch_on(const std::string& stored, bool when_absent)

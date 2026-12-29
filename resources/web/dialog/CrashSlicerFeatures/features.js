@@ -55,11 +55,25 @@ function RenderList() {
     const members = features.filter((f) => f.category === category);
     if (members.length === 0)
       continue;
+    const group = document.createElement("div");
+    group.className = "hub-group " + category;
+    group.setAttribute("role", "group");
     const heading = document.createElement("div");
-    heading.className = "hub-group";
-    heading.setAttribute("role", "presentation");
-    heading.textContent = T("cat_" + category, label);
-    list.appendChild(heading);
+    heading.className = "hub-group-head";
+    heading.id = "group-" + category;
+    const title = document.createElement("span");
+    title.textContent = T("cat_" + category, label);
+    heading.appendChild(title);
+    const switched = members.filter((f) => f.has_switch);
+    if (switched.length > 0) {
+      const count = document.createElement("span");
+      count.className = "hub-count";
+      count.textContent = T("count_on", "%s on", switched.filter((f) => f.enabled).length + "/" + switched.length);
+      heading.appendChild(count);
+    }
+    group.setAttribute("aria-labelledby", heading.id);
+    group.appendChild(heading);
+    list.appendChild(group);
     for (const f of members) {
       const row = document.createElement("div");
       row.className = "hub-row" + (f.id === selectedId ? " selected" : "") + (f.has_switch && !f.enabled ? " off" : "");
@@ -70,15 +84,17 @@ function RenderList() {
       const name = document.createElement("span");
       name.textContent = f.name;
       row.appendChild(name);
-      const tag = document.createElement("span");
       if (f.status) {
-        tag.className = "hub-badge " + f.status;
-        tag.textContent = T(f.status, BADGES[f.status]);
-      } else if (f.has_switch && !f.enabled) {
-        tag.className = "hub-off";
-        tag.textContent = T("off", "Off");
+        const badge = document.createElement("span");
+        badge.className = "hub-badge " + f.status;
+        badge.textContent = T(f.status, BADGES[f.status]);
+        row.appendChild(badge);
       }
-      row.appendChild(tag);
+      const on = !f.has_switch || f.enabled;
+      const state = document.createElement("span");
+      state.className = "hub-state " + (on ? "on" : "off");
+      state.textContent = on ? T("on", "On") : T("off", "Off");
+      row.appendChild(state);
       row.addEventListener("click", () => Select(f.id));
       row.addEventListener("keydown", (e) => {
         const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -92,7 +108,7 @@ function RenderList() {
           Select(next.dataset.id);
         }
       });
-      list.appendChild(row);
+      group.appendChild(row);
       if (f.id === focusedId)
         row.focus({ preventScroll: true });
     }
@@ -150,6 +166,9 @@ function RenderDetail(f) {
 
   const updated = f.updated ? T("updated_on", "Updated %s", f.updated) : T("updated_unknown", "Updated: unknown");
   document.getElementById("meta").textContent = T("version", "Version %s", f.version) + " \u00b7 " + updated;
+  const branch = document.getElementById("branch");
+  branch.textContent = T("branch", "%s on GitHub", f.branch);
+  branch.hidden = !f.branch;
   document.getElementById("restart").hidden = !f.restart_pending;
   const error = document.getElementById("error");
   error.textContent = T("switch_failed", "This feature could not be switched. The log has the reason.");
@@ -166,6 +185,7 @@ document.getElementById("switch").addEventListener("change", (e) => {
   SendMessage("set_enabled", { id: selectedId, on: e.target.checked });
 });
 document.getElementById("settings").addEventListener("click", () => SendMessage("open_settings", { id: selectedId }));
+document.getElementById("branch").addEventListener("click", () => SendMessage("open_branch", { id: selectedId }));
 document.getElementById("showOnUpdate").addEventListener("change", (e) => SendMessage("set_show_on_update", { on: e.target.checked }));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape")

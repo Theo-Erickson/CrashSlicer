@@ -61,7 +61,7 @@ FeaturesDialog::FeaturesDialog(wxWindow* parent)
     : WebViewHostDialog(parent, wxID_ANY, _L("CrashSlicer features"))
     , m_seen_at_open(seen_record())
 {
-    create_webview("web/dialog/CrashSlicerFeatures/index.html", _L("CrashSlicer features"), wxSize(900, 620),
+    create_webview("web/dialog/CrashSlicerFeatures/index.html", _L("CrashSlicer features"), wxSize(900, 680),
                    wxSize(720, 480));
 
     // A modeless dialog only hides on close by default; this one is made anew each time, in the language and with the
@@ -97,6 +97,10 @@ nlohmann::json FeaturesDialog::localized_strings() const
         {"cat_branding", _u8L_CONTEXT("Look", "Feature category")},
         {"on", _u8L("On")},
         {"off", _u8L("Off")},
+        // TRN How many features of a group are switched on. %s is a fraction such as 6/8.
+        {"count_on", _u8L("%s on")},
+        // TRN A link to a feature's source code. %s is the name of a git branch.
+        {"branch", _u8L("%s on GitHub")},
         // TRN A badge on a feature the user has not seen before.
         {"new", _u8L_CONTEXT("New", "Feature badge")},
         // TRN A badge on a feature that changed since the user last saw it.
@@ -154,6 +158,9 @@ void FeaturesDialog::handle_web_command(const nlohmann::json& payload)
             send_switch_failed(*f);
     } else if (command == "open_settings") {
         open_feature_settings(*f);
+    } else if (command == "open_branch") {
+        if (const std::string url = branch_url(*f); !url.empty())
+            wxGetApp().open_browser_with_warning_dialog(from_u8(url));
     }
 }
 
@@ -196,6 +203,7 @@ void FeaturesDialog::send_init()
             {"version", f.version},
             {"updated", updated_date(f.id)},
             {"gif", gif_url(f)},
+            {"branch", f.branch},
             {"has_switch", has_switch(f)},
             {"enabled", state.first},
             {"restart_pending", state.second},
