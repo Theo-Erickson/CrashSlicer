@@ -120,7 +120,7 @@ pie showData
 | **Dual axis move and scale** | Colored plane handles (red YZ, green XZ, blue XY) move or scale across two axes while the third stays locked. Has its own Preferences page | In progress |
 | **Plate position snapping** | Snap objects to the plate's center, its center X or Y line, or its edges, with guides while dragging. Each target can be switched off | In progress |
 | **Quick position shift ticks** | Gray ticks at 1x, 2x and 3x an object's bounding box, for lining up copies. The snap distance is a setting | In progress |
-| **User model library** | A right-click menu that adds models from a folder you choose | In progress |
+| **User model library** | *Add User Models* in the plate's right-click menu lists the models in a folder you choose and in its subfolders, with thumbnails. Hidden until you set a folder ([more](#user-model-library)) | In progress |
 | **Animated splash screen** | 9 animated splash themes, plus the classic splash and *Match print status theme* | In progress |
 | **Part stacking** | Stacks copies along Z with generated blockers and supports. Trades some surface quality and risk for a fuller plate | Alpha |
 | **Favorites panel** | Star any process setting to pin it to a Favorites tab, grouped by category, with jump-to links | In review |
@@ -422,6 +422,23 @@ is saved as `app/splash_theme`.
 
 </details>
 
+## User model library
+
+Keep the parts you print again and again one right-click away:
+
+1. Pick a folder in **Preferences > Files > User models**.
+2. Right-click the plate or an empty space in the 3D view and open **Add User Models**.
+3. Click a model to add it to the plate.
+
+- It lists every model type that *Add Models* can open, sorted by name. Subfolders one
+  level down get their own menus.
+- A 3MF shows its saved thumbnail. To give any other model a picture, put a PNG with the
+  same name beside it, such as `bracket.png` for `bracket.stl`.
+- Each menu lists up to 20 models by default, and you can set this from 1 to 100. When a
+  folder holds more, the menu offers to open it.
+- **Add Models to Folder...**, **Open Folder** and **Choose Folder...** are at the end of
+  the menu.
+
 ## All in Preferences
 
 Every feature can be tuned or switched off. Most live on two new Preferences tabs, and
@@ -431,6 +448,7 @@ the rest are set where you use them:
 |---|---|---|
 | **General** | Units | Metric or Imperial, the same setting <kbd>Alt</kbd>+<kbd>U</kbd> changes |
 | | Background-slice tray icon | When the background slicing tray icon shows |
+| **Files** | User models | The model folder and the most models each menu lists |
 | **Control** | Behaviour | Arrange animation: on or off, easing, path, sequence, duration, overshoot, path amount, stagger |
 | **Customization** | Tab Icons | The animated tab icons |
 | | Splash Screen | Which splash theme plays, with a live preview |
@@ -441,7 +459,6 @@ the rest are set where you use them:
 | Object right-click menu | Enable snap alignment | Leaves one object out of snapping |
 | Move, Rotate and Scale panels | Transform clipboard | Copy, paste and the eyedropper |
 | Path preview player | Right-click its button · Camera motion | Where the player sits and how it looks · orbit, pitch and rise |
-| Right-click menu | Quick Add: User Model Menu | The model folder and which file types show |
 | Stack Objects dialog | | Every stacking setting, per stack |
 
 <p align="center">
@@ -458,7 +475,7 @@ the rest are set where you use them:
 <td align="center" width="50%"><img src=".github/readme/screenshot_plate_snap_prefs.jpg" alt="Plate snap target settings"><br><sub>Plate snap targets</sub></td>
 </tr>
 <tr>
-<td align="center" colspan="2"><img src=".github/readme/screenshot_user_models_settings.jpg" width="560" alt="The user model library's settings: model folder and file types"><br><sub>The user model library's folder and file types</sub></td>
+<td align="center" colspan="2"><img src=".github/readme/screenshot_user_models_settings.jpg" width="560" alt="The user model library's settings: model folder and maximum models per menu"><br><sub>The user model library's folder and menu length</sub></td>
 </tr>
 </table>
 
@@ -526,7 +543,7 @@ Each feature started on its own branch, then merged into `CrashSlicer-main`:
 | Path preview player | `SlicePathPreviewTimelineFeature` | `src/slic3r/GUI/PathPreview*` |
 | Dual axis, snap ticks | `DualAxisMoveAndScaleFeature` | |
 | Part stacking | `PartStackingFeature` | |
-| User model library | `RightClickMenuFrequentAddModelsFeature` | |
+| User model library | `feat/user-models` | `src/slic3r/GUI/UserModels*` |
 | Animated splash screen | `CustomSplashScreenFeature` | `src/slic3r/GUI/Splash/` |
 | Favorites panel | `FavoritesTab` | `src/slic3r/GUI/Favorites*` |
 | Alt unit display | `AltUnitDisplayImprovements` | |
