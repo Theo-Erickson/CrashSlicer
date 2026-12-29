@@ -109,6 +109,12 @@ set(SLIC3R_GUI_SOURCES
     GUI/ConnectPrinter.hpp
     GUI/CreatePresetsDialog.cpp
     GUI/CreatePresetsDialog.hpp
+    GUI/CrashSlicer/FeatureManifest.cpp
+    GUI/CrashSlicer/FeatureManifest.hpp
+    GUI/CrashSlicer/FeatureRegistry.cpp
+    GUI/CrashSlicer/FeatureRegistry.hpp
+    GUI/CrashSlicer/FeaturesDialog.cpp
+    GUI/CrashSlicer/FeaturesDialog.hpp
     GUI/CustomHitTargets.hpp
     GUI/DailyTips.cpp
     GUI/DailyTips.hpp
@@ -1134,6 +1140,17 @@ else ()
     add_library(libslic3r_gui STATIC ${SLIC3R_GUI_SOURCES})
 endif ()
 target_include_directories(libslic3r_gui PRIVATE Utils ${CMAKE_CURRENT_BINARY_DIR})
+
+# CrashSlicer: each feature's last-changed date for the Features hub, from git. Runs on every build; the header is
+# rewritten only when a date changes. It lands in CMAKE_CURRENT_BINARY_DIR, already on the include path above.
+set(CS_FEATURE_DATES_HPP "${CMAKE_CURRENT_BINARY_DIR}/crashslicer_feature_dates.hpp")
+add_custom_target(crashslicer_feature_dates
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${CS_FEATURE_DATES_HPP}
+            -P ${CMAKE_SOURCE_DIR}/cmake/CrashSlicerFeatureDates.cmake
+    BYPRODUCTS ${CS_FEATURE_DATES_HPP}
+    COMMENT "CrashSlicer feature dates"
+    VERBATIM)
+add_dependencies(libslic3r_gui crashslicer_feature_dates)
 
 if (WIN32)
     target_include_directories(libslic3r_gui SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../deps/WebView2/include)

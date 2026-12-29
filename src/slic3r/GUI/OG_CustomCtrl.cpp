@@ -6,6 +6,7 @@
 #include "GUI_App.hpp"
 #include "MsgDialog.hpp"
 #include "FavoriteSettings.hpp"
+#include "slic3r/GUI/CrashSlicer/FeatureRegistry.hpp"
 
 #include <slic3r/GUI/CustomHitTargets.hpp>
 #include <wx/gdicmn.h>
@@ -940,7 +941,8 @@ void OG_CustomCtrl::CtrlLine::render(wxDC& dc, wxCoord h_pos, wxCoord v_pos)
 
     // Favorite settings: the star of a row that can be starred is drawn in the row's left margin while the row
     // is starred or hovered. It takes the margin from the per-extruder icon, which a row without a toggle draws there.
-    const bool can_star  = ctrl->opt_group->can_favorite && ctrl->opt_group->can_favorite(og_line);
+    // CrashSlicer: no stars while the Features hub has favorite settings turned off.
+    const bool can_star  = cs::feature_on("favorite_settings") && ctrl->opt_group->can_favorite && ctrl->opt_group->can_favorite(og_line);
     const bool starred   = can_star && FavoriteSettings::is_favorite(option_set.front().opt.opt_key);
     const bool draw_star = can_star && (starred || is_hovered);
     if (draw_star) {

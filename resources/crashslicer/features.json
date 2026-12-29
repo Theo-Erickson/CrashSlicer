@@ -1,0 +1,156 @@
+[
+  {
+    "id": "alignment_snap",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "alignment_snap.gif",
+    "switch": { "kind": "section", "section": "snap_align", "key": "enabled" },
+    "settings": { "kind": "hint" },
+    "restart_needed": false,
+    "paths": ["src/libslic3r/AlignmentSnap.*", "src/slic3r/GUI/AlignmentSnapTool.*"]
+  },
+  {
+    "id": "copy_paste_transform",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "copy_paste_transform.gif",
+    "switch": { "kind": "gate" },
+    "settings": { "kind": "hint" },
+    "restart_needed": false,
+    "paths": [],
+    "shared": { "paths": ["src/slic3r/GUI/Gizmos/GizmoObjectManipulation.*"], "lines": "[Cc]lipboard|[Ee]yedropper" }
+  },
+  {
+    "id": "gizmo_cycling",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "gizmo_cycling.gif",
+    "switch": { "kind": "gate" },
+    "settings": { "kind": "shortcuts" },
+    "restart_needed": false,
+    "paths": [],
+    "shared": { "paths": ["src/slic3r/GUI/Gizmos/GLGizmosManager.*"], "lines": "cycle_gizmo" }
+  },
+  {
+    "id": "arrange_animation",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "arrange_animation.gif",
+    "switch": { "kind": "preference", "key": "arrange_snap_animation" },
+    "settings": { "kind": "preference", "key": "arrange_snap_animation" },
+    "restart_needed": false,
+    "paths": [],
+    "shared": { "paths": ["src/slic3r/GUI/Jobs/ArrangeJob.*"], "lines": "[Ss]nap_?[Aa]nim|[Aa]nimat" }
+  },
+  {
+    "id": "plane_handles",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "plane_handles.gif",
+    "switch": { "kind": "section", "section": "app", "key": "plane_handles_enabled", "default": true },
+    "settings": { "kind": "hint" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/Gizmos/PlaneHandlePrefs.*"]
+  },
+  {
+    "id": "gizmo_snap_ticks",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "gizmo_snap_ticks.gif",
+    "switch": { "kind": "section", "section": "app", "key": "gizmo_snap_ticks_enabled" },
+    "settings": { "kind": "hint" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/Gizmos/GizmoSnapTicks.*", "src/slic3r/GUI/Gizmos/SnapTickPrefs.*"]
+  },
+  {
+    "id": "other_units",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "other_units.gif",
+    "switch": { "kind": "preference", "key": "show_other_units_on_hover" },
+    "settings": { "kind": "preference", "key": "show_other_units_on_hover" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/OtherUnits.*"]
+  },
+  {
+    "id": "user_models",
+    "category": "modeling",
+    "version": "1.0",
+    "gif": "user_models.gif",
+    "switch": { "kind": "gate" },
+    "settings": { "kind": "preference", "key": "user_models_folder" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/UserModels.*"]
+  },
+  {
+    "id": "favorite_settings",
+    "category": "interface",
+    "version": "1.0",
+    "gif": "favorite_settings.gif",
+    "switch": { "kind": "gate" },
+    "settings": { "kind": "hint" },
+    "restart_needed": true,
+    "paths": ["src/slic3r/GUI/FavoriteSettings.*"]
+  },
+  {
+    "id": "tab_icons",
+    "category": "interface",
+    "version": "1.0",
+    "gif": "tab_icons.gif",
+    "switch": { "kind": "choice_preference", "key": "tab_icon_animation", "off": "never" },
+    "settings": { "kind": "preference", "key": "tab_icon_animation" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/TabIconFrames.*", "resources/images/tab_icon_gifs"],
+    "shared": { "paths": ["src/slic3r/GUI/Notebook.*"], "lines": "[Aa]nim" }
+  },
+  {
+    "id": "splash_screen",
+    "category": "interface",
+    "version": "1.0",
+    "gif": "splash_screen.gif",
+    "switch": { "kind": "choice_preference", "key": "splash_theme", "off": "classic", "on": "circuit" },
+    "settings": { "kind": "preference", "key": "splash_theme" },
+    "restart_needed": true,
+    "paths": ["src/slic3r/GUI/Splash", "resources/splash"]
+  },
+  {
+    "id": "print_status_icon",
+    "category": "interface",
+    "version": "1.0",
+    "gif": "print_status_icon.gif",
+    "switch": { "kind": "preference", "key": "show_print_status" },
+    "settings": { "kind": "preference", "key": "show_print_status" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/PrintStatus", "resources/images/print_status"]
+  },
+  {
+    "id": "path_preview_player",
+    "category": "preview",
+    "version": "1.0",
+    "gif": "path_preview_player.gif",
+    "switch": { "kind": "gate" },
+    "settings": { "kind": "hint" },
+    "restart_needed": false,
+    "paths": ["src/slic3r/GUI/PathPreview*"]
+  },
+  {
+    "id": "scad_workbench",
+    "category": "plugins",
+    "version": "1.0",
+    "gif": "scad_workbench.gif",
+    "switch": { "kind": "plugin", "plugin": "scad_workbench" },
+    "settings": { "kind": "plugins" },
+    "restart_needed": false,
+    "paths": ["tools/scad", "resources/plugins/scad_workbench-*"]
+  },
+  {
+    "id": "branding",
+    "category": "branding",
+    "version": "1.0",
+    "gif": "",
+    "switch": { "kind": "none" },
+    "settings": { "kind": "none" },
+    "restart_needed": false,
+    "paths": ["resources/images/OrcaSlicer.ico", "resources/images/splash_logo*.svg", "src/libslic3r/CrashSlicerName.hpp"]
+  }
+]

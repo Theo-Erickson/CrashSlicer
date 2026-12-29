@@ -97,6 +97,7 @@
 #include "AgentActivityPanel.hpp"
 #include "RunScriptPanel.hpp"
 #include "CodeEditorWindow.hpp"
+#include "CrashSlicer/FeaturesDialog.hpp"
 #include "NativeCommands.hpp"
 #include "libslic3r_version.h"
 #include "wxExtensions.hpp"
@@ -3956,6 +3957,11 @@ void MainFrame::init_menubar_as_editor()
             wxGetApp().open_plugins_dialog();
         },
         "", nullptr, []() { return true; }, this);
+    // CrashSlicer: the Features hub, to read about each CrashSlicer feature and switch it on or off.
+    append_menu_item(
+        top_menu, wxID_ANY, _L("CrashSlicer features") + "\t", "",
+        [this](wxCommandEvent &) { cs::open_features_dialog(this); },
+        "", nullptr, []() { return true; }, this);
 
     //m_topbar->AddDropDownMenuItem(preference_item);
     //m_topbar->AddDropDownMenuItem(printer_item);
@@ -4056,6 +4062,10 @@ void MainFrame::init_menubar_as_editor()
     fileMenu->AppendSeparator();
     append_menu_item(
         fileMenu, wxID_ANY, _L("Plugins"), "", [](wxCommandEvent&) { wxGetApp().open_plugins_dialog(); }, "", nullptr,
+        []() { return true; }, this);
+    // CrashSlicer: the Features hub, as in the other platforms' top menu.
+    append_menu_item(
+        fileMenu, wxID_ANY, _L("CrashSlicer features"), "", [this](wxCommandEvent&) { cs::open_features_dialog(this); }, "", nullptr,
         []() { return true; }, this);
 
     fileMenu->AppendSeparator();
