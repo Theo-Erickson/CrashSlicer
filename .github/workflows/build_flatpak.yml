@@ -246,8 +246,8 @@ jobs:
           ! -name tests ! -name build_flatpak ! -name scripts ! -name resources -exec rm -rf {} +
         find "$d/resources" -mindepth 1 -maxdepth 1 ! -name profiles ! -name printers ! -name handy_models ! -name crashslicer ! -name images ! -name web -exec rm -rf {} +
         find "$d/resources/web" -mindepth 1 -maxdepth 1 ! -name mcp -exec rm -rf {} +
-        # Only the SVGs are read; the png/ico/icns/gif assets are ~35MB of dead weight.
-        find "$d/resources/images" -mindepth 1 -maxdepth 1 ! -name '*.svg' -exec rm -rf {} + 2>/dev/null || true
+        # Only the SVGs and the print status themes are read; the png/ico/icns/gif assets are ~35MB of dead weight.
+        find "$d/resources/images" -mindepth 1 -maxdepth 1 ! -name '*.svg' ! -name print_status -exec rm -rf {} + 2>/dev/null || true
         tar -cf flatpak-test-asset.tar flatpak_app "$d"
     - name: Upload flatpak test asset
       uses: actions/upload-artifact@v7
