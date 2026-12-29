@@ -25,6 +25,7 @@
 #include "ActionRegistry.hpp"
 #include "Plater.hpp"
 #include "MainFrame.hpp"
+#include "CrashSlicer/FeaturesDialog.hpp"
 #include "SyntheticInput.hpp"
 #ifdef SLIC3R_CAD
 #include "CAD/DesignPanel.hpp"
@@ -57,6 +58,7 @@ enum CUSTOM_ID
     ID_MODEL_STORE,
     ID_CALIB,
     ID_PLUGINS,
+    ID_FEATURES,
     ID_TOOL_BAR = 3200,
     ID_AMS_NOTEBOOK,
 };
@@ -345,6 +347,10 @@ void BBLTopbar::Init(wxFrame* parent)
 
     // CrashSlicer: the plugins' actions (a script such as SCAD Workbench's "Open" opens its panel), one click away.
     m_plugins_item = this->AddTool(ID_PLUGINS, _L("Plugins"), create_scaled_bitmap("topbar_plugins", nullptr, TOPBAR_ICON_SIZE));
+    this->AddSpacer(FromDIP(10));
+
+    // CrashSlicer: opens the Features hub, to read about each CrashSlicer feature and switch it on or off.
+    this->AddTool(ID_FEATURES, _L("Features"), create_scaled_bitmap("topbar_features", nullptr, TOPBAR_ICON_SIZE));
     this->AddSpacer(FromDIP(25));
     //this->AddStretchSpacer(1);
 
@@ -394,6 +400,7 @@ void BBLTopbar::Init(wxFrame* parent)
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnDropdownToolItem, this, ID_TOP_DROPDOWN_MENU);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnCalibToolItem, this, ID_CALIB);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnPluginsToolItem, this, ID_PLUGINS);
+    this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnFeaturesToolItem, this, ID_FEATURES);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnIconize, this, wxID_ICONIZE_FRAME);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnFullScreen, this, wxID_MAXIMIZE_FRAME);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnCloseFrame, this, wxID_CLOSE_FRAME);
@@ -575,6 +582,9 @@ void BBLTopbar::Rescale() {
     item = this->FindTool(ID_PLUGINS);
     item->SetBitmap(create_scaled_bitmap("topbar_plugins", this, TOPBAR_ICON_SIZE));
 
+    item = this->FindTool(ID_FEATURES);
+    item->SetBitmap(create_scaled_bitmap("topbar_features", this, TOPBAR_ICON_SIZE));
+
     if (m_title_ctrl)
         m_title_ctrl->SetTitle(m_titleText);
 
@@ -743,6 +753,12 @@ void BBLTopbar::OnPluginsToolItem(wxAuiToolBarEvent& evt)
     popup_menu(*GetParent(), menu, wxPoint(rect.GetLeft(), this->GetSize().GetHeight() - 2));
 
     tb->SetToolSticky(evt.GetId(), false);
+}
+
+void BBLTopbar::OnFeaturesToolItem(wxAuiToolBarEvent&)
+{
+    // Opened after the toolbar has finished with the click that sent this event.
+    CallAfter([this]() { cs::open_features_dialog(m_frame); });
 }
 
 void BBLTopbar::OnMouseLeftDown(wxMouseEvent& event)
