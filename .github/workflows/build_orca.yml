@@ -43,6 +43,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           lfs: 'false'
+          # CrashSlicer: the Features hub's dates come from the history (cmake/CrashSlicerFeatureDates.cmake).
+          # The filter leaves out old file contents, which are most of the repository's size.
+          fetch-depth: 0
+          filter: blob:none
 
       - name: load cached deps
         if: ${{ !(runner.os == 'macOS' && inputs.macos-combine-only) }}

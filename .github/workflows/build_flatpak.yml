@@ -39,6 +39,21 @@ jobs:
       run:
         rm -rf /usr/local/lib/android/* /usr/share/dotnet/* /opt/ghc1/* "/usr/local/share/boost1/*" /opt/hostedtoolcache1/*
     - uses: actions/checkout@v7
+      with:
+        # CrashSlicer: the history without old file contents, for the feature dates below.
+        fetch-depth: 0
+        filter: blob:none
+    - uses: lukka/get-cmake@latest
+      with:
+        cmakeVersion: "~4.3.0"
+    # CrashSlicer: the sandbox gets neither .git nor a network, so the Features hub's dates are written here, into
+    # cmake/, which the manifest copies in. The build there uses this header as it is.
+    - name: Write the feature dates
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        cmake -DSOURCE_DIR="$GITHUB_WORKSPACE" -DOUTPUT="$GITHUB_WORKSPACE/cmake/crashslicer_feature_dates.hpp" \
+          -P cmake/CrashSlicerFeatureDates.cmake
+      shell: bash
     - name: Get the version and date
       run: |
         ver_pure=$(grep 'set(SoftFever_VERSION' version.inc | cut -d '"' -f2)
@@ -225,11 +240,11 @@ jobs:
         find "$d/build_flatpak/tests" -type f -perm -u+x -exec strip --strip-unneeded {} + 2>/dev/null || true
         # At runtime the tests read tests/ (TEST_DATA_DIR), scripts/, and under
         # resources/ the shipped profiles (PROFILES_DIR), the printers/ maps,
-        # the handy models (a slicing test loads one), the icon SVGs (NativeCommands
+        # the handy models (a slicing test loads one), the Features hub's manifest and GIFs, the icon SVGs (NativeCommands
         # icon names are checked against them), and the MCP server's page agent (web/mcp).
         find "$d" -mindepth 1 -maxdepth 1 -type d \
           ! -name tests ! -name build_flatpak ! -name scripts ! -name resources -exec rm -rf {} +
-        find "$d/resources" -mindepth 1 -maxdepth 1 ! -name profiles ! -name printers ! -name handy_models ! -name images ! -name web -exec rm -rf {} +
+        find "$d/resources" -mindepth 1 -maxdepth 1 ! -name profiles ! -name printers ! -name handy_models ! -name crashslicer ! -name images ! -name web -exec rm -rf {} +
         find "$d/resources/web" -mindepth 1 -maxdepth 1 ! -name mcp -exec rm -rf {} +
         # Only the SVGs are read; the png/ico/icns/gif assets are ~35MB of dead weight.
         find "$d/resources/images" -mindepth 1 -maxdepth 1 ! -name '*.svg' -exec rm -rf {} + 2>/dev/null || true

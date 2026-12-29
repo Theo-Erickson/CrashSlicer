@@ -9,6 +9,9 @@
 # Merge commits don't count. Upstream commits do when they touch these files or lines, so keep both specific to the
 # feature.
 #
+# Outside a repository, a crashslicer_feature_dates.hpp beside this script is used as it is: the Flatpak build, which gets
+# no .git, has one written beforehand (.github/workflows/build_flatpak.yml).
+#
 # Without git, outside a repository or in a shallow clone (whose oldest commit seems to touch every file), every date is ""
 # and the hub shows "unknown". It never fails the build. The dates are looked up again only when HEAD, the manifest, this
 # script or the clone's depth changed, and the header is rewritten only when its text changes, so an unchanged tree rebuilds
@@ -32,6 +35,11 @@ if (GIT_FOUND)
                     OUTPUT_VARIABLE _head OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --is-shallow-repository WORKING_DIRECTORY "${SOURCE_DIR}"
                     OUTPUT_VARIABLE _shallow OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif ()
+set(_ready "${CMAKE_CURRENT_LIST_DIR}/crashslicer_feature_dates.hpp")
+if (_head STREQUAL "" AND EXISTS "${_ready}")
+    configure_file("${_ready}" "${OUTPUT}" COPYONLY)
+    return()
 endif ()
 file(READ "${CMAKE_CURRENT_LIST_FILE}" _self)
 string(SHA256 _stamp "${_head}\n${_shallow}\n${_json}\n${_self}")

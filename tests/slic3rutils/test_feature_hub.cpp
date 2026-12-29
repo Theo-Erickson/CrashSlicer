@@ -258,6 +258,8 @@ TEST_CASE("Every feature has a row in the generated dates", "[FeatureHub]")
 TEST_CASE("Every path a feature is dated by matches a file", "[FeatureHub]")
 {
     const fs::path root = resources_folder().parent_path();
+    if (!fs::exists(root / "src") || !fs::exists(root / "tools"))
+        SKIP("The sources are not here: the CI test jobs check out only what tests read");
     std::ifstream  in((resources_folder() / "crashslicer" / "features.json").string());
     REQUIRE(in.good());
     for (const nlohmann::json& f : nlohmann::json::parse(in)) {
