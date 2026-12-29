@@ -670,6 +670,11 @@ void AppConfig::set_defaults()
         set("max_recent_count", "18");
     }
 
+    // The most models the "Add User Models" context menu lists from one folder (slic3r/GUI/UserModels.hpp).
+    if (get("user_models_max_items").empty()) {
+        set("user_models_max_items", "20");
+    }
+
     if (get("recent_models").empty()) {
         set("recent_models", "0");
     }

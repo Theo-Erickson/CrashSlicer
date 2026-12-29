@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <functional>
 
+#include <boost/filesystem/path.hpp>
+
 #include <wx/bitmap.h>
 
 #include "libslic3r/PrintConfig.hpp"
@@ -22,6 +24,8 @@ namespace Slic3r {
 enum class ModelVolumeType : int;
 
 namespace GUI {
+
+namespace UserModels { struct Listing; }
 
 struct SimpleSettingData
 {
@@ -73,6 +77,13 @@ public:
     };
     static const std::vector<HandyModel>& handy_models();
     static void                           load_handy_model(std::size_t index);
+
+    // Orca: adds a model file of the user models folder (UserModels.hpp) to the current plate, as the handy models are
+    // added: its geometry only, never its settings, as one undoable step.
+    static void load_user_model(const boost::filesystem::path& file);
+    // Orca: asks for model files as "Add Models" does and copies them into the user models folder `folder` (UTF-8),
+    // asking before replacing a file of the same name.
+    static void add_models_to_user_folder(const std::string& folder);
 
     // Add a Text/SVG volume through the Emboss/SVG gizmo. Shared by the add menu and the palette.
     static void add_text_volume(ModelVolumeType type);
@@ -146,6 +157,22 @@ private:
     MenuWithSeparators m_assemble_part_menu;
 
     wxMenu m_filament_action_menu;
+
+    // Orca: the "Add User Models" submenu of the empty-space menu and the plate menu. It lists the user models folder
+    // (UserModels.hpp) and is rebuilt each time default_menu() or plate_menu() hands its menu out for a popup, so a model
+    // saved into the folder shows up at the next right-click and the folder is only read when a menu is about to show.
+    // While no folder is set the submenu is left out and the menus are as they were without the feature.
+    void        update_user_models_submenu(wxMenu* menu);
+    wxMenu*     build_user_models_submenu(const UserModels::Listing& listing, int max_items, bool is_top);
+    // The item a user models submenu entry was built with runs its action. Bound once to each menu that can hold the
+    // submenu: entries are rebuilt for every popup, and binding each one would leave a handler per entry behind.
+    void        on_user_models_command(wxCommandEvent& evt);
+    // The "Add Handy models" item of each menu the submenu is added to; the submenu goes right after it.
+    std::map<wxMenu*, wxMenuItem*> m_handy_models_items;
+    // The "Add User Models" item of each menu, while one is shown.
+    std::map<wxMenu*, wxMenuItem*> m_user_models_items;
+    // What each entry of the current submenus does, by its menu item id.
+    std::map<int, std::function<void()>> m_user_models_actions;
     // Menus built afresh for one popup, held until take_transient() hands them over.
     std::vector<std::unique_ptr<wxMenu>> m_transient_menus;
     wxMenu* transient(wxMenu* menu);

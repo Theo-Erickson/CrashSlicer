@@ -18,6 +18,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include "ConfigWizardTypes.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -158,6 +159,8 @@ enum FileType
 };
 
 extern wxString file_wildcards(FileType file_type, const std::string &custom_extension = std::string{});
+// The extensions the file dialogs accept for `file_type` (".stl", ".zip.amf", ...), lower case with the leading dot.
+extern const std::vector<std::string_view>& file_extensions(FileType file_type);
 
 enum ConfigMenuIDs {
     //ConfigMenuWizard,

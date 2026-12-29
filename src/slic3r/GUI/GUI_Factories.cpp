@@ -19,6 +19,10 @@
 #include "Gizmos/GLGizmoAlignment.hpp"
 #include "Gizmos/GLGizmoEmboss.hpp"
 #include "Gizmos/GLGizmoSVG.hpp"
+#include "UserModels.hpp"
+#include "NotificationManager.hpp"
+#include "format.hpp"
+#include "Preferences.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,6 +38,10 @@
 #include <wx/dataview.h>
 #include <wx/menu.h>
 #include <wx/menuitem.h>
+#include <wx/image.h>
+#include <wx/mstream.h>
+#include <boost/filesystem/operations.hpp>
+#include <ctime>
 #include <wx/window.h>
 #include <wx/string.h>
 #include <wx/event.h>
@@ -731,6 +739,200 @@ void MenuFactory::load_handy_model(std::size_t index)
             }
         });
     }
+}
+
+void MenuFactory::load_user_model(const boost::filesystem::path& file)
+{
+    Plater* pl = plater();
+    if (pl == nullptr || !pl->can_add_model())
+        return;
+    // As "Add Models" names its undo step; LoadModel adds a 3MF's objects to the plate without its settings, as the
+    // handy models (some of them 3MF files) are added.
+    Plater::TakeSnapshot snapshot(pl, "Add User Model: " + encode_path(file.filename().string().c_str()));
+    pl->load_files({file}, LoadStrategy::LoadModel);
+}
+
+// The menu icon of a user model: its thumbnail (UserModels::read_thumbnail()) fitted into the menu's icon square, or no
+// icon where it has none. Kept by file, so a menu shown again does not decode its PNGs again, until the model or the PNG
+// beside it changes.
+static wxBitmap user_model_icon(const UserModels::Model& model)
+{
+    struct Icon
+    {
+        std::time_t model_time, sidecar_time;
+        wxBitmap    bitmap;
+    };
+    static std::map<boost::filesystem::path, Icon> cache;
+
+    boost::system::error_code ec;
+    const std::time_t model_time   = boost::filesystem::last_write_time(model.path, ec);
+    const std::time_t sidecar_time = boost::filesystem::last_write_time(model.path.parent_path() / (model.label + ".png"), ec);
+    if (const auto it = cache.find(model.path); it != cache.end() && it->second.model_time == model_time &&
+                                                it->second.sidecar_time == sidecar_time)
+        return it->second.bitmap;
+
+    wxBitmap          bitmap;
+    const std::string png = UserModels::read_thumbnail(model);
+    wxImage           image;
+    if (!png.empty()) {
+        wxMemoryInputStream stream(png.data(), png.size());
+        if (image.LoadFile(stream, wxBITMAP_TYPE_PNG) && image.IsOk()) {
+            // The size create_menu_bitmap() gives the menus' own icons; a thumbnail that is not square keeps its shape,
+            // centred on a transparent square.
+            const int side  = wxWindow::FromDIP(16, nullptr);
+            const double scale = double(side) / std::max(image.GetWidth(), image.GetHeight());
+            image.Rescale(std::max(1, int(image.GetWidth() * scale)), std::max(1, int(image.GetHeight() * scale)), wxIMAGE_QUALITY_HIGH);
+            if (!image.HasAlpha())
+                image.InitAlpha();
+            image.Resize(wxSize(side, side), wxPoint((side - image.GetWidth()) / 2, (side - image.GetHeight()) / 2), -1, -1, -1);
+            bitmap = wxBitmap(image);
+#ifdef __WXMSW__
+            // As create_scaled_bitmap() does: MSW does not scale a plain bitmap to the display.
+            bitmap.SetScaleFactor(wxWindow::FromDIP(100, nullptr) / 100.0);
+#endif
+        }
+    }
+    cache[model.path] = {model_time, sidecar_time, bitmap};
+    return bitmap;
+}
+
+void MenuFactory::add_models_to_user_folder(const std::string& folder)
+{
+    Plater* pl = plater();
+    if (pl == nullptr)
+        return;
+    wxArrayString files;
+    wxGetApp().import_model(pl, files);
+    if (files.empty())
+        return;
+
+    const boost::filesystem::path target = into_path(from_u8(folder));
+    boost::system::error_code     ec;
+    boost::filesystem::create_directories(target, ec); // the folder may have been moved or deleted since it was chosen
+
+    size_t added = 0;
+    for (const wxString& file : files) {
+        const boost::filesystem::path source = into_path(file);
+        const boost::filesystem::path copy   = target / source.filename();
+        if (boost::filesystem::equivalent(source, copy, ec))
+            continue; // picked from the folder itself
+        if (boost::filesystem::exists(copy, ec)) {
+            // TRN %1% is a model's file name.
+            MessageDialog dialog(pl, format_wxstr(_L("\"%1%\" is already in the user models folder. Replace it?"), from_path(source.filename())),
+                                 _L("Add Models to Folder"), wxICON_QUESTION | wxYES_NO);
+            if (dialog.ShowModal() != wxID_YES)
+                continue;
+        }
+        std::string error;
+        if (copy_file(into_u8(file), into_u8(from_path(copy)), error) != SUCCESS) {
+            // TRN %1% is a model's file name, %2% why it could not be copied.
+            show_error(pl, format_wxstr(_L("Could not copy \"%1%\" into the user models folder: %2%"), from_path(source.filename()), error));
+            continue;
+        }
+        ++added;
+    }
+    if (added > 0)
+        pl->get_notification_manager()->push_notification(
+            NotificationType::CustomNotification, NotificationManager::NotificationLevel::RegularNotificationLevel,
+            // TRN %1% is how many models were copied into the user models folder.
+            format(_L_PLURAL("Added %1% model to the user models folder.", "Added %1% models to the user models folder.", added), added));
+}
+
+void MenuFactory::update_user_models_submenu(wxMenu* menu)
+{
+    // Drop the submenu built for the previous popup; Destroy() frees its entries and nested folders with it. Its id is
+    // kept for the new one, so the icon wxExtensions remembers per menu item id is not stored again for each popup.
+    int id = wxID_ANY;
+    if (const auto it = m_user_models_items.find(menu); it != m_user_models_items.end()) {
+        id = it->second->GetId();
+        menu->Destroy(it->second);
+        m_user_models_items.erase(it);
+    }
+    // One context menu shows at a time, and each is rebuilt here before it shows, so the other menu's entries can go.
+    m_user_models_actions.clear();
+
+    const std::string folder = wxGetApp().app_config->get(UserModels::FOLDER_KEY);
+    const auto        handy  = m_handy_models_items.find(menu);
+    if (folder.empty() || handy == m_handy_models_items.end())
+        return; // the feature is off until a folder is chosen in Preferences
+    const int handy_pos = menu->GetMenuItems().IndexOf(handy->second);
+    if (handy_pos == wxNOT_FOUND)
+        return;
+
+    const int max_items = std::clamp(std::atoi(wxGetApp().app_config->get(UserModels::MAX_ITEMS_KEY).c_str()), 1, 100);
+    const UserModels::Listing listing = UserModels::list_folder(into_path(from_u8(folder)), file_extensions(FT_MODEL));
+    m_user_models_items[menu] = append_submenu(menu, build_user_models_submenu(listing, max_items, true), id, _L("Add User Models"), "",
+                                               "menu_add_part", []() { return true; }, nullptr, handy_pos + 1);
+}
+
+wxMenu* MenuFactory::build_user_models_submenu(const UserModels::Listing& listing, int max_items, bool is_top)
+{
+    auto* sub = new wxMenu;
+    // Entries get a fresh id and their action goes to m_user_models_actions, which on_user_models_command() runs.
+    const auto add_entry = [this, sub](const wxString& label, const wxString& help, std::function<void()> action,
+                                       const wxBitmap& icon = wxNullBitmap) {
+        const int id   = wxNewId();
+        auto*     item = new wxMenuItem(sub, id, label, help);
+        if (icon.IsOk())
+            item->SetBitmap(icon);
+        sub->Append(item);
+        m_user_models_actions[id] = std::move(action);
+    };
+    // A menu label takes '&' as the mark of its keyboard mnemonic, so a file named "Nuts & Bolts" needs it doubled.
+    const auto menu_label = [](const std::string& name) {
+        wxString label = from_u8(name);
+        label.Replace("&", "&&");
+        return label;
+    };
+
+    for (const UserModels::Listing& folder : listing.folders)
+        sub->AppendSubMenu(build_user_models_submenu(folder, max_items, false), menu_label(folder.label));
+    if (!listing.folders.empty() && !listing.models.empty())
+        sub->AppendSeparator();
+
+    const size_t shown = std::min(listing.models.size(), size_t(max_items));
+    for (size_t i = 0; i < shown; ++i) {
+        const boost::filesystem::path file = listing.models[i].path;
+        add_entry(menu_label(listing.models[i].label), from_path(file), [file]() { load_user_model(file); },
+                  user_model_icon(listing.models[i]));
+    }
+    // A long list would run off the screen, so past the limit set in Preferences the folder opens instead.
+    const std::string folder = into_u8(from_path(listing.path));
+    if (listing.models.size() > shown) {
+        const size_t more = listing.models.size() - shown;
+        // TRN The last entry of a folder in the "Add User Models" menu, which opens the folder. %1% is how many models
+        // the menu does not list.
+        add_entry(format_wxstr(_L_PLURAL("%1% more model in the folder", "%1% more models in the folder", more), more) + dots, {},
+                  [folder]() { desktop_open_folder(folder); });
+    }
+
+    if (is_top) {
+        if (listing.models.empty() && listing.folders.empty())
+            sub->Append(wxID_ANY, _L("No models in the folder"))->Enable(false);
+        sub->AppendSeparator();
+        add_entry(_L("Open Folder"), from_u8(folder), [folder]() { desktop_open_folder(folder); });
+        add_entry(_L("Add Models to Folder") + dots, {}, [folder]() {
+            // Once the popup has closed: the file dialog is modal.
+            wxGetApp().CallAfter([folder]() { add_models_to_user_folder(folder); });
+        });
+        // Once the popup has closed: Preferences is modal, and its closing rebuilds the menus.
+        add_entry(_L("Choose Folder") + dots, {}, []() {
+            wxGetApp().CallAfter([]() { wxGetApp().open_preferences(PreferencesTab::Files, UserModels::FOLDER_KEY); });
+        });
+    }
+    return sub;
+}
+
+void MenuFactory::on_user_models_command(wxCommandEvent& evt)
+{
+    const auto it = m_user_models_actions.find(evt.GetId());
+    if (it == m_user_models_actions.end()) {
+        evt.Skip(); // another entry of the menu: its own handler runs
+        return;
+    }
+    // Copied: an action that loads a model can rebuild the menus, and so this map, before it returns.
+    const std::function<void()> action = it->second;
+    action();
 }
 
 // Orca: add submenu for adding handy models
@@ -1748,8 +1950,8 @@ void MenuFactory::create_default_menu()
 
     append_submenu(&m_default_menu, sub_menu_primitives, wxID_ANY, _L("Add Primitive"), "", "menu_add_part",
         []() {return true; }, m_parent);
-    append_submenu(&m_default_menu, sub_menu_handy, wxID_ANY, _L("Add Handy models"), "", "menu_add_part",
-        []() {return true; }, m_parent);
+    m_handy_models_items[&m_default_menu] = append_submenu(&m_default_menu, sub_menu_handy, wxID_ANY, _L("Add Handy models"), "",
+        "menu_add_part", []() {return true; }, m_parent);
     append_menu_item(&m_default_menu, wxID_ANY, _L("Add Models"), "", // ORCA: Add Models
         [](wxCommandEvent&) { plater()->add_file(); }, "menu_add_part", &m_default_menu,
         []() {return wxGetApp().plater()->can_add_model(); }, m_parent);
@@ -2138,7 +2340,7 @@ void MenuFactory::create_plate_menu()
 
     append_submenu(menu, sub_menu_primitives, wxID_ANY, _L("Add Primitive"), "", "menu_add_part",
         []() {return true; }, m_parent);
-    append_submenu(menu, sub_menu_handy, wxID_ANY, _L("Add Handy models"), "", "menu_add_part",
+    m_handy_models_items[menu] = append_submenu(menu, sub_menu_handy, wxID_ANY, _L("Add Handy models"), "", "menu_add_part",
         []() {return true; }, m_parent);
     append_menu_item(menu, wxID_ANY, _L("Add Models"), "", // ORCA: Add Models
         [](wxCommandEvent&) { plater()->add_file(); }, "menu_add_part", menu,
@@ -2184,6 +2386,11 @@ void MenuFactory::init(wxWindow* parent)
 
     // create "Instance to Object" menu item
     append_menu_item_instance_to_object(&m_instance_menu);
+
+    // The entries of the "Add User Models" submenus are rebuilt for every popup; one handler per menu runs them.
+    // A submenu's command reaches its top menu on every platform.
+    for (wxMenu* menu : {static_cast<wxMenu*>(&m_default_menu), static_cast<wxMenu*>(&m_plate_menu)})
+        menu->Bind(wxEVT_MENU, &MenuFactory::on_user_models_command, this);
 }
 
 void MenuFactory::update()
@@ -2194,6 +2401,7 @@ void MenuFactory::update()
 
 wxMenu* MenuFactory::default_menu()
 {
+    update_user_models_submenu(&m_default_menu);
     return &m_default_menu;
 }
 
@@ -2434,6 +2642,7 @@ wxMenu* MenuFactory::plate_menu()
     append_menu_item_plate_name(  &m_plate_menu, m_plate_mods_pos);
     append_menu_item_locked(      &m_plate_menu, m_plate_mods_pos + 1);
     append_menu_item_plate_delete(&m_plate_menu, m_plate_mods_pos + 2);
+    update_user_models_submenu(&m_plate_menu);
     return &m_plate_menu;
 }
 
@@ -2900,6 +3109,11 @@ void MenuFactory::update_object_menu()
 
 void MenuFactory::update_default_menu()
 {
+    // The menu is built again below: its user models submenu goes first, while its "Add Handy models" item is known.
+    if (const auto it = m_user_models_items.find(&m_default_menu); it != m_user_models_items.end()) {
+        m_default_menu.Destroy(it->second);
+        m_user_models_items.erase(it);
+    }
     for (auto& name : { _L("Add Primitive") , _L("Add Handy models"), _L("Paste"), _L("Show Labels") }) {
         const auto menu_item_id = m_default_menu.FindItem(name);
         if (menu_item_id != wxNOT_FOUND)

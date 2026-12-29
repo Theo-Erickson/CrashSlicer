@@ -704,6 +704,8 @@ static const FileWildcards file_wildcards_by_type[FT_SIZE] = {
     /* FT_DRC */     { L("Draco files"),     { ".drc"sv } },
 };
 
+const std::vector<std::string_view>& file_extensions(FileType file_type) { return file_wildcards_by_type[file_type].file_extensions; }
+
 // This function produces a Win32 file dialog file template mask to be consumed by wxWidgets on all platforms.
 // The function accepts a custom extension parameter. If the parameter is provided, the custom extension
 // will be added as a fist to the list. This is important for a "file save" dialog on OSX, which strips

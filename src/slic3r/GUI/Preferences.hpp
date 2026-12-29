@@ -110,8 +110,14 @@ public:
     ::SpinInput *m_dim_previous_layers_brightness_input = {nullptr};
     // Disabled while persistent outlines are off.
     wxWindow *   m_persistent_outline_color_button = {nullptr};
-    wxStaticText *m_download_path_text       = {nullptr}; // the downloads folder, in its row
-    wxBoxSizer * m_download_path_row         = {nullptr};
+    // The rows that show a folder (the downloads folder, the user models folder), by their AppConfig key.
+    struct FolderRow
+    {
+        wxStaticText* text  = nullptr; // the folder's path
+        wxBoxSizer*   row   = nullptr;
+        ::Button*     clear = nullptr; // empties the folder; only on rows whose empty value turns a feature off
+    };
+    std::map<std::string, FolderRow> m_folder_rows;
     ::ComboBox * m_network_version_combo     = {nullptr};
     std::vector<NetworkLibraryVersionInfo> m_available_versions;
 
@@ -132,9 +138,12 @@ public:
     wxBoxSizer *create_item_darkmode(wxString title,wxString tooltip, std::string param);
     void set_dark_mode();
     wxBoxSizer *create_item_button(wxString title, wxString title2, wxString tooltip, wxString tooltip2, std::function<void()> onclick, const wxString wiki_url = "");
-    wxBoxSizer *create_item_downloads(wxString title, wxString tooltip);
-    // Shows the downloads folder the app configuration holds in its row. Ops::apply_preference() calls it.
-    void        show_download_path();
+    // A row that picks a folder and stores its path under `key`: a Browse button, the path, and a Clear button when
+    // `clear_tooltip` is given.
+    wxBoxSizer *create_item_folder(wxString title, wxString tooltip, const std::string& key, wxString browse_tooltip,
+                                   wxString dialog_title, wxString clear_tooltip = {});
+    // Shows the folder the app configuration holds under `key` in its row. Ops::apply_preference() calls it.
+    void        show_folder(const std::string& key);
     wxBoxSizer *create_item_input(wxString title, wxString title2, wxString tooltip, std::string param, std::function<void(wxString)> onchange = {}, const wxString wiki_url = "");
     wxBoxSizer *create_item_spinctrl(wxString title, wxString title2, wxString side_label, wxString tooltip, std::string param, int min, int max, std::function<void(int)> onchange = nullptr, const wxString wiki_url = "");
     wxBoxSizer *create_camera_orbit_mult_input(wxString title, wxString tooltip);
