@@ -4,6 +4,7 @@
 #include "CommandCatalog.hpp"
 #include "CommandTypes.hpp"
 
+#include <boost/filesystem/path.hpp>
 #include <nlohmann/json.hpp>
 #include <wx/string.h>
 
@@ -161,6 +162,14 @@ void notify_result(const AppActionRunResult& result);
 
 // Whether a recording is being written, whoever started it. UI thread only.
 bool recording_active();
+
+// A notification naming a file that was saved, with a button that opens its folder; and one for an error. Neither
+// shows anything while OrcaSlicer is closing. UI thread only.
+void notify_saved(const wxString& text, const boost::filesystem::path& path);
+void notify_error(const wxString& text);
+// Runs recording_encode with `args` in the background once the recording it names is closed, and tells the person how
+// that went. False when it cannot start: OrcaSlicer is closing, or the system cannot start a thread. UI thread only.
+bool encode_when_closed(nlohmann::json args);
 
 // The process catalog's command `key`, or nullptr. Any thread.
 const NativeCommand* find(const std::string& key);

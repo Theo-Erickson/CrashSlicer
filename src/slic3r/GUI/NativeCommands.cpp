@@ -230,31 +230,29 @@ const char* level_name(AppActionRunResult::Level level)
     }
 }
 
-// A screenshot or recording saved into the MCP output folder, which a person would not find by themselves: a
-// notification names the file, with a button that opens its folder.
-void notify_saved(const wxString& text, const boost::filesystem::path& path)
-{
-    if (Plater* plater = wxGetApp().plater(); plater != nullptr && !wxGetApp().is_closing())
-        plater->get_notification_manager()->push_file_saved_notification(into_u8(text), Mcp::path_to_utf8(path),
-                                                                         Mcp::path_to_utf8(path.parent_path()));
-}
-
 // For automation: the file a command saved, which its notification shows the person.
 std::string path_reply(const boost::filesystem::path& path) { return nlohmann::json{{"path", Mcp::path_to_utf8(path)}}.dump(); }
 
 // Why a recording ended when Stop Recording ended it; an agent's recording_stop reports it.
 constexpr const char* kStoppedInApp = "stopped_in_app";
 
-void notify_error(const wxString& text)
+} // namespace
+
+void NativeCommands::notify_saved(const wxString& text, const boost::filesystem::path& path)
+{
+    if (Plater* plater = wxGetApp().plater(); plater != nullptr && !wxGetApp().is_closing())
+        plater->get_notification_manager()->push_file_saved_notification(into_u8(text), Mcp::path_to_utf8(path),
+                                                                         Mcp::path_to_utf8(path.parent_path()));
+}
+
+void NativeCommands::notify_error(const wxString& text)
 {
     if (Plater* plater = wxGetApp().plater(); plater != nullptr && !wxGetApp().is_closing())
         plater->get_notification_manager()->push_notification(NotificationType::CustomNotification,
                                                                NotificationManager::NotificationLevel::ErrorNotificationLevel, into_u8(text));
 }
 
-// Encodes the recording at `path` to an MP4 beside it once its file is closed, and tells the person how that
-// went. False when it cannot start: OrcaSlicer is closing, or the system cannot start a thread.
-bool encode_when_closed(const boost::filesystem::path& path, const Mcp::RecordingSettings& settings)
+bool NativeCommands::encode_when_closed(json args)
 {
     Mcp::AutomationRuntime* runtime = wxGetApp().automation_if_started();
     if (runtime == nullptr || wxGetApp().is_closing())
@@ -266,10 +264,8 @@ bool encode_when_closed(const boost::filesystem::path& path, const Mcp::Recordin
         else
             notify_saved(_L("Recording encoded"), Mcp::path_from_utf8(r.data.value("path", std::string())));
     };
-    return runtime->recorder().encode_when_closed(*runtime, Mcp::encode_arguments(settings, Mcp::path_to_utf8(path)), done);
+    return runtime->recorder().encode_when_closed(*runtime, std::move(args), done);
 }
-
-} // namespace
 
 // The dialog shows the remembered settings and remembers what it starts with. Encoding needs an ffmpeg: the
 // dialog says so, and the recording is then not encoded. Neither a run's end nor the server turning off ends
@@ -306,7 +302,7 @@ AppActionRunResult NativeCommands::start_person_recording()
     options.path        = Mcp::timestamped_path(capture_folder(settings), "recording", ".mkv", {".mp4"});
     options.owner       = Mcp::kPersonOwner;
     options.ended       = [path = options.path, settings](const std::string& reason) {
-        if (settings.encode && encode_when_closed(path, settings))
+        if (settings.encode && encode_when_closed(Mcp::encode_arguments(settings, Mcp::path_to_utf8(path))))
             notify_saved(_L("Recording saved. Encoding it to MP4..."), path);
         else if (reason != kStoppedInApp)
             notify_saved(_L("Recording saved"), path);
@@ -1044,7 +1040,7 @@ AppActionRunResult MenuItems::take_screenshot()
         Mcp::timestamped_path(capture_folder(Mcp::load_recording_settings(*wxGetApp().app_config)), "screenshot", ".png");
     if (!cap->image.SaveFile(from_path(path), wxBITMAP_TYPE_PNG))
         return AppActionRunResult{AppActionRunResult::Level::Error, _L("The screenshot could not be saved."), false};
-    notify_saved(_L("Screenshot saved"), path);
+    NativeCommands::notify_saved(_L("Screenshot saved"), path);
     return AppActionRunResult{AppActionRunResult::Level::Succeeded, {}, true, path_reply(path)};
 }
 

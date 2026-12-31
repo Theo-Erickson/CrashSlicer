@@ -2,6 +2,7 @@
 
 #include "Camera.hpp"
 #include "PathPreviewCameraMotion.hpp"
+#include "PathPreviewExportPlan.hpp"
 #include "PathPreviewPlayback.hpp"
 #include "PathPreviewTimeline.hpp"
 
@@ -44,6 +45,14 @@ public:
     // Advances playback by `dt` seconds and moves the sliders there. Returns whether a slider moved.
     bool advance(double dt);
 
+    // An export steps playback frame by frame in place of the timer. begin_export() remembers the sliders, the
+    // camera and the speed and goes to the first layer; export_step() moves on by one frame, and is false once
+    // something else took over playback, such as new toolpaths; end_export() puts everything back.
+    void begin_export(const PathPreviewExportPlan& plan);
+    bool export_step();
+    bool export_interrupted() const { return !m_export || m_export->interrupted; }
+    void end_export();
+
     // Draws the play/pause button just left of the moves slider, styled to match it, the speed and mode menu
     // it opens on a right-click, and the whole-print timeline above the slider. Call it in the ImGui frame,
     // after the sliders, so it lines up with where the moves slider was drawn this frame.
@@ -60,6 +69,12 @@ private:
 
     // The Camera submenu of the right-click menu. Returns whether a setting changed.
     bool render_camera_menu();
+    // The timing of an export of the toolpaths from the lower thumb up, as the menu's choices stand.
+    PathPreviewExportPlan export_plan(std::optional<int> seconds) const;
+    // The Export video submenu.
+    void render_export_menu();
+    // Exports once the current frame is done: a frame can't be captured while another is drawn.
+    void export_later(std::optional<int> seconds);
     // Moves the camera by what m_camera_motion makes of a playback step of `dt` seconds.
     // A submenu of a camera motion's speed presets and a slider for a custom rate of up to `max` degrees per
     // second. Returns whether the user changed it.
@@ -112,6 +127,18 @@ private:
     // What playback last set the sliders to. When they no longer match, the user moved a slider, and
     // playback goes on from there.
     std::optional<SliderValues> m_shown;
+
+    // Set while an export runs: its timing, and what end_export() puts back.
+    struct ExportState
+    {
+        PathPreviewExportPlan plan;
+        Camera                camera;
+        double                speed;
+        int                   layers_lower, layers_higher;
+        int                   moves_lower, moves_higher;
+        bool                  interrupted = false;
+    };
+    std::optional<ExportState> m_export;
 
     PathPreviewTimeline m_timeline;
     // The timeline shows once play has been pressed, and stays until the user leaves the Preview, so it

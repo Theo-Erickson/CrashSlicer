@@ -6,8 +6,11 @@
 #include "I18N.hpp"
 #include "Camera.hpp"
 #include "PathPreviewCameraMotion.hpp"
+#include "PathPreviewExport.hpp"
+#include "PathPreviewExportPlan.hpp"
 #include "IMSlider.hpp"
 #include "ImGuiWrapper.hpp"
+#include "NativeCommands.hpp"
 #include "Plater.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/LocalesUtils.hpp"
@@ -24,6 +27,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -227,6 +231,9 @@ void PathPreviewPlayer::leave()
 
 void PathPreviewPlayer::pause()
 {
+    // Whatever pauses playback during an export, such as a new slice, ends the export.
+    if (m_export)
+        m_export->interrupted = true;
     m_playback.pause();
     stop_timer();
 }
@@ -250,9 +257,60 @@ bool PathPreviewPlayer::advance(double dt)
     const SliderValues before      = slider_values();
     show(next);
     move_camera(dt);
-    if (!is_playing())
+    // An export goes on for its own number of frames, with the camera still moving.
+    if (!is_playing() && !m_export)
         stop_timer();
     return slider_values() != before;
+}
+
+void PathPreviewPlayer::begin_export(const PathPreviewExportPlan& plan)
+{
+    // First, so a camera to be returned when playback stops is back before it is remembered here.
+    pause();
+    GCodeViewer&    viewer = m_canvas.get_gcode_viewer();
+    const IMSlider* layers = viewer.get_layers_slider();
+    const IMSlider* moves  = viewer.get_moves_slider();
+    m_export.emplace(ExportState{plan, wxGetApp().plater()->get_camera(), m_playback.speed(), layers->GetLowerValue(),
+                                 layers->GetHigherValue(), moves->GetLowerValue(), moves->GetHigherValue()});
+
+    m_playback.set_speed(plan.playback_speed());
+    m_position = m_playback.play({plan.first_layer(), 0.0}, plan.first_layer(), plan.last_layer());
+    show(m_position);
+}
+
+bool PathPreviewPlayer::export_step()
+{
+    if (export_interrupted())
+        return false;
+    advance(m_export->plan.step_seconds());
+    return !export_interrupted();
+}
+
+void PathPreviewPlayer::end_export()
+{
+    if (!m_export)
+        return;
+    ExportState saved = *m_export; // not const: load_camera_view() takes the camera by reference
+    m_export.reset();
+    m_playback.pause();
+    m_playback.set_speed(saved.speed);
+    stop_timer();
+    wxGetApp().plater()->get_camera().load_camera_view(saved.camera);
+
+    // After an interruption the sliders may hold another print's layers: leave those as they are.
+    GCodeViewer& viewer = m_canvas.get_gcode_viewer();
+    if (!saved.interrupted && viewer.has_data()) {
+        IMSlider* layers = viewer.get_layers_slider();
+        IMSlider* moves  = viewer.get_moves_slider();
+        layers->SetHigherValue(saved.layers_higher);
+        layers->SetLowerValue(saved.layers_lower);
+        // Loads that layer's moves into the moves slider, which its own values then go into.
+        m_canvas.apply_gcode_sliders();
+        moves->SetHigherValue(saved.moves_higher);
+        moves->SetLowerValue(saved.moves_lower);
+    }
+    m_canvas.set_as_dirty();
+    m_canvas.request_extra_frame();
 }
 
 PathPreviewPlayer::SliderValues PathPreviewPlayer::slider_values() const
@@ -524,6 +582,7 @@ void PathPreviewPlayer::render_menu(float scale)
         }
         if (render_camera_menu())
             changed = true;
+        render_export_menu();
 
         if (changed)
             save_settings();
@@ -610,6 +669,47 @@ bool PathPreviewPlayer::render_camera_speed_menu(
     return changed;
 }
 
+PathPreviewExportPlan PathPreviewPlayer::export_plan(std::optional<int> seconds) const
+{
+    const IMSlider*              layers = m_canvas.get_gcode_viewer().get_layers_slider();
+    PathPreviewExportPlan::Input in;
+    // As play does from the end: from the lower thumb, or in one-layer view from the bottom of the print.
+    in.first_layer = layers->is_one_layer() ? layers->GetMinValue() : layers->GetLowerValue();
+    in.last_layer  = layers->GetMaxValue();
+    in.mode        = m_playback.mode();
+    in.speed       = m_playback.speed();
+    in.seconds     = seconds;
+    return PathPreviewExportPlan(in);
+}
+
+void PathPreviewPlayer::export_later(std::optional<int> seconds)
+{
+    // The canvas window owns the call, so it is dropped if the canvas goes away first.
+    m_canvas.get_wxglcanvas()->CallAfter([this, seconds]() {
+        if (m_canvas.get_gcode_viewer().has_data())
+            export_path_preview(m_canvas, *this, export_plan(seconds));
+    });
+}
+
+void PathPreviewPlayer::render_export_menu()
+{
+    // The export writes through the recorder's files and shows on the canvas a recording would be capturing.
+    const bool can_export = m_canvas.get_gcode_viewer().has_data() && !NativeCommands::recording_active();
+
+    ImGui::Separator();
+    if (begin_menu(_u8L("Export video").c_str(), can_export)) {
+        const PathPreviewExportPlan plan = export_plan(std::nullopt);
+        // TRN Toolpath playback export: a video that lasts as long as playback does. %1% is that time, such as 1m2s.
+        if (menu_choice(format(_u8L("At playback speed (%1%)"), time_label(plan.seconds())), false, !plan.too_long()))
+            export_later(std::nullopt);
+        for (int seconds : {15, 30, 60})
+            // TRN Toolpath playback export: the length of the video. %1% is 15 or more.
+            if (menu_choice(format(_u8L("%1% seconds"), seconds), false))
+                export_later(seconds);
+        end_menu();
+    }
+}
+
 void PathPreviewPlayer::move_camera(double dt)
 {
     if (!m_camera_motion.any())
@@ -620,7 +720,7 @@ void PathPreviewPlayer::move_camera(double dt)
 
     PathPreviewCameraMotion::Input in;
     in.dt             = dt;
-    in.playback_speed = m_playback.speed();
+    in.playback_speed = m_export ? m_export->plan.camera_speed() : m_playback.speed();
     in.zenith         = camera.get_zenit();
     in.layer_z        = m_canvas.get_gcode_viewer().get_layers_slider()->GetHigherValueD();
     if (!m_followed_z)
