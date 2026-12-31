@@ -299,6 +299,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/GCodeViewer.hpp
     GUI/PathPreviewCameraMotion.cpp
     GUI/PathPreviewCameraMotion.hpp
+    GUI/PathPreviewExportPlan.cpp
+    GUI/PathPreviewExportPlan.hpp
     GUI/PathPreviewPlayback.cpp
     GUI/PathPreviewPlayback.hpp
     GUI/PathPreviewPlayer.cpp

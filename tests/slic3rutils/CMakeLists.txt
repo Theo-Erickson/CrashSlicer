@@ -30,6 +30,7 @@ add_executable(${_TEST_NAME}_tests
     test_gcode_text_view.cpp
     # The stops and colours of libvgcode's colour ranges, and the Overhang view's colours.
     test_libvgcode_color_range.cpp
+    test_path_preview_export.cpp
     test_path_preview_playback.cpp
     test_path_preview_timeline.cpp
     # The reduced toolpath set's end bands, from libvgcode's layer table.
