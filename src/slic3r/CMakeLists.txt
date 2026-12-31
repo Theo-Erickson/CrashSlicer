@@ -237,6 +237,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/Mcp/ScreenCapture.hpp
     GUI/Mcp/PythonScriptsDialog.cpp
     GUI/Mcp/PythonScriptsDialog.hpp
+    GUI/Mcp/MkvOutput.hpp
     GUI/Mcp/MkvWriter.cpp
     GUI/Mcp/MkvWriter.hpp
     GUI/Mcp/ModalTracker.cpp

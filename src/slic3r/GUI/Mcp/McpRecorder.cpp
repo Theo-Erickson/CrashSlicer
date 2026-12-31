@@ -2,7 +2,7 @@
 
 #include "McpPaths.hpp"
 #include "AutomationRuntime.hpp"
-#include "MkvWriter.hpp"
+#include "MkvOutput.hpp"
 #include "ModalTracker.hpp"
 #include "RecordingSink.hpp"
 #include "ScreenCapture.hpp"
@@ -76,22 +76,6 @@ constexpr auto kPointerLinger = std::chrono::milliseconds(3000); // the pointer 
 constexpr auto kPointerFade   = std::chrono::milliseconds(500);
 constexpr auto kRipple        = std::chrono::milliseconds(600);
 constexpr auto kSemanticClick = std::chrono::milliseconds(300); // a command event this soon after a press is that press's
-
-// Encoded frames go to the Matroska file.
-class MkvOutput final : public SinkOutput
-{
-public:
-    bool open(const std::string& path, int width, int height, double fps, std::string& err) { return m_writer.open(path, width, height, fps, err); }
-    bool write(int64_t ms, const std::vector<uint8_t>& jpeg, std::string& err) override
-    {
-        return m_writer.add_frame(ms, jpeg.data(), jpeg.size(), err);
-    }
-    bool     close(int64_t end_ms, std::string& err) override { return m_writer.close(end_ms, err); }
-    uint64_t bytes() const override { return m_writer.bytes_written(); }
-
-private:
-    MkvWriter m_writer;
-};
 
 // Physical pixels per wx coordinate: wxMSW coordinates are physical already.
 double physical_scale(wxWindow* w)
