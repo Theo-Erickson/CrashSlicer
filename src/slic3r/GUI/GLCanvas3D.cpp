@@ -3170,7 +3170,7 @@ void GLCanvas3D::render(bool only_init)
     _render_frame(true, only_init);
 }
 
-bool GLCanvas3D::render_and_capture(wxImage& out, std::string& err)
+bool GLCanvas3D::render_and_capture(wxImage& out, std::string& err, bool with_interface)
 {
     if (m_in_render) {
         err = "The 3D view is in the middle of drawing a frame (a dialog was opened from it); capture the window instead";
@@ -3185,15 +3185,19 @@ bool GLCanvas3D::render_and_capture(wxImage& out, std::string& err)
     // after the change, so it first draws those frames as the idle loop does, redrawing the scene only
     // when something asked for it: a few at most, since a fading tooltip keeps asking.
     ImGuiWrapper& imgui = *wxGetApp().imgui();
-    for (int i = 0; i < 3 && (m_extra_frame_requested || imgui.requires_extra_frame()); ++i) {
+    for (int i = 0; with_interface && i < 3 && (m_extra_frame_requested || imgui.requires_extra_frame()); ++i) {
         const bool scene_dirty = m_dirty || m_extra_frame_requested;
         m_dirty = m_extra_frame_requested = false;
         imgui.reset_requires_extra_frame();
         _refresh_if_shown_on_screen(scene_dirty);
     }
     out = wxImage();
-    m_frame_capture = &out;
-    Slic3r::ScopeGuard reset([this]() { m_frame_capture = nullptr; });
+    m_frame_capture      = &out;
+    m_capture_scene_only = !with_interface;
+    Slic3r::ScopeGuard reset([this]() {
+        m_frame_capture      = nullptr;
+        m_capture_scene_only = false;
+    });
     render();
     if (!out.IsOk()) {
         err = "The 3D view did not draw a frame";
@@ -3483,10 +3487,12 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
         m_scene_cache.render(m_background);
     }
 
-    _render_overlay_toolbars();
+    if (!m_capture_scene_only)
+        _render_overlay_toolbars();
     m_frame_profiler.mark("toolbars");
 
-    wxGetApp().imgui()->render(draw_data);
+    if (!m_capture_scene_only)
+        wxGetApp().imgui()->render(draw_data);
     m_frame_profiler.mark("imgui draw");
 
     if (m_frame_capture != nullptr) {
@@ -3524,7 +3530,12 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
         m_frame_profiler.mark("swap");
         if (!overlay_tick)
             m_render_stats.increment_fps_counter();
-        m_presented_signature = signature;
+        // A frame without its interface is not what the signature says is on screen: were it kept, the next
+        // frame could be skipped as unchanged and the interface would stay missing.
+        if (m_capture_scene_only)
+            m_presented_signature.reset();
+        else
+            m_presented_signature = signature;
         // A slider drag rebuilds the visible range on the CPU, which a cheaper drag mode does not speed up.
         if (m_preview_interacting && !reuse_scene && !overlay_tick && !m_benchmarking && !m_gcode_viewer.is_slider_dragging())
             _track_preview_frame_time(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frame_start).count());
@@ -11086,8 +11097,9 @@ void GLCanvas3D::apply_preview_reduced_detail_mode(const std::string& mode)
 bool GLCanvas3D::_update_preview_interaction()
 {
     const auto now = std::chrono::steady_clock::now();
-    const bool settling = now < m_preview_interaction_until;
-    const bool dragging = is_user_interacting();
+    // An export's frames are never the reduced set a drag shows.
+    const bool settling = !m_capture_scene_only && now < m_preview_interaction_until;
+    const bool dragging = !m_capture_scene_only && is_user_interacting();
     m_preview_interacting = dragging || settling;
     const bool was_reduced = m_gcode_viewer.is_reduced_detail();
     m_gcode_viewer.set_interacting(dragging || settling);

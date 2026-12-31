@@ -782,6 +782,9 @@ private:
     bool m_in_render;
     // Set only during render_and_capture(): the frame is read back into it before the swap.
     wxImage* m_frame_capture{ nullptr };
+    // Set only during a render_and_capture() without the interface: the frame leaves out the toolbars and
+    // everything ImGui draws, and shows the toolpaths in full.
+    bool m_capture_scene_only{ false };
     FrameCounts m_frame_counts;
     // How many canvases are inside _render_frame() right now - see is_frame_in_progress().
     static int s_frames_in_progress;
@@ -1340,7 +1343,9 @@ public:
     // overlays), into `out` at the canvas's pixel size, after any extra frames a change asked for to
     // settle. Used by automation screenshots. Fails with `err` when the canvas is hidden, not
     // drawable, or already inside a frame (a dialog opened from one of its panels). UI thread.
-    bool render_and_capture(wxImage& out, std::string& err);
+    // Without `with_interface` the frame holds the scene alone, with no toolbars, sliders or notifications,
+    // and the toolpaths in full detail even just after the user moved the view.
+    bool render_and_capture(wxImage& out, std::string& err, bool with_interface = true);
     // How many frames this canvas has presented. While it stays the same, the frame on screen is the last
     // one presented, so a recording can reuse its capture of it instead of drawing another.
     uint64_t presented_frames() const { return m_frame_counts.presented; }
