@@ -18,6 +18,7 @@ namespace GUI {
 
 class GLCanvas3D;
 class IMSlider;
+enum class PathPreviewExportFormat;
 
 // Plays the preview's toolpaths back by moving its sliders: the layers slider's higher thumb climbs layer by
 // layer and, in Moves mode, the moves slider sweeps through each layer. The sliders stay the timeline, so
@@ -70,11 +71,11 @@ private:
     // The Camera submenu of the right-click menu. Returns whether a setting changed.
     bool render_camera_menu();
     // The timing of an export of the toolpaths from the lower thumb up, as the menu's choices stand.
-    PathPreviewExportPlan export_plan(std::optional<int> seconds) const;
-    // The Export video submenu.
-    void render_export_menu();
+    PathPreviewExportPlan export_plan(PathPreviewExportFormat format, std::optional<int> seconds) const;
+    // The Export video and Export GIF submenus.
+    void render_export_menus(float scale);
     // Exports once the current frame is done: a frame can't be captured while another is drawn.
-    void export_later(std::optional<int> seconds);
+    void export_later(PathPreviewExportFormat format, std::optional<int> seconds);
     // Moves the camera by what m_camera_motion makes of a playback step of `dt` seconds.
     // A submenu of a camera motion's speed presets and a slider for a custom rate of up to `max` degrees per
     // second. Returns whether the user changed it.
@@ -139,6 +140,9 @@ private:
         bool                  interrupted = false;
     };
     std::optional<ExportState> m_export;
+    // Whether an ffmpeg was found when the menu was last opened: looking for it searches folders, too slow for
+    // every frame.
+    bool m_has_ffmpeg = false;
 
     PathPreviewTimeline m_timeline;
     // The timeline shows once play has been pressed, and stays until the user leaves the Preview, so it

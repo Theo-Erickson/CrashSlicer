@@ -22,6 +22,7 @@
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <nlohmann/json.hpp>
 #include <wx/defs.h>
 #include <wx/image.h>
 #include <wx/progdlg.h>
@@ -180,7 +181,7 @@ Outcome write_frames(GLCanvas3D&                                 canvas,
 
 } // namespace
 
-void export_path_preview(GLCanvas3D& canvas, PathPreviewPlayer& player, const PathPreviewExportPlan& plan)
+void export_path_preview(GLCanvas3D& canvas, PathPreviewPlayer& player, const PathPreviewExportPlan& plan, PathPreviewExportFormat format)
 {
     // Recordings are the automation runtime's, which starts without its server. None while OrcaSlicer closes.
     Mcp::AutomationRuntime* runtime = wxGetApp().automation();
@@ -188,7 +189,7 @@ void export_path_preview(GLCanvas3D& canvas, PathPreviewPlayer& player, const Pa
         return;
 
     Mcp::RecordingSettings settings = Mcp::load_recording_settings(*wxGetApp().app_config);
-    const fs::path path = Mcp::timestamped_path(capture_folder(settings), "path-preview", ".mkv", {".mp4"});
+    const fs::path path = Mcp::timestamped_path(capture_folder(settings), "path-preview", ".mkv", {".mp4", ".gif"});
     const std::shared_ptr<Mcp::RecordingFiles> files = runtime->recorder().files();
     const uint64_t                             owner = files->new_owner();
     std::string error = files->reserve(owner, {{path, Mcp::RecordingFiles::Use::Recording}});
@@ -206,14 +207,19 @@ void export_path_preview(GLCanvas3D& canvas, PathPreviewPlayer& player, const Pa
     case Outcome::Saved: break;
     }
 
+    const bool  gif = format == PathPreviewExportFormat::Gif;
     std::string no_ffmpeg;
-    if (!Mcp::find_ffmpeg(no_ffmpeg)) {
+    // The menu offers a GIF only with an ffmpeg. Should it be gone by now, the encode says so.
+    if (!gif && !Mcp::find_ffmpeg(no_ffmpeg)) {
         NativeCommands::notify_saved(_L("Saved as MKV. Install ffmpeg to export an MP4 instead."), path);
         return;
     }
     Mcp::apply_encode_preset(settings, *Mcp::find_encode_preset("compatible"));
     settings.keep_raw_video_file = false;
-    if (!NativeCommands::encode_when_closed(Mcp::encode_arguments(settings, Mcp::path_to_utf8(path))))
+    nlohmann::json encode = Mcp::encode_arguments(settings, Mcp::path_to_utf8(path));
+    if (gif)
+        encode = {{"path", encode["path"]}, {"codec", "gif"}, {"keep_raw_video_file", false}};
+    if (!NativeCommands::encode_when_closed(std::move(encode)))
         NativeCommands::notify_saved(_L("Recording saved"), path);
 }
 

@@ -10,6 +10,7 @@
 #include "PathPreviewExportPlan.hpp"
 #include "IMSlider.hpp"
 #include "ImGuiWrapper.hpp"
+#include "Mcp/VideoEncode.hpp"
 #include "NativeCommands.hpp"
 #include "Plater.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -560,6 +561,10 @@ void PathPreviewPlayer::render_menu(float scale)
     ImGuiWrapper::push_menu_style(scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f * scale);
     if (ImGui::BeginPopup(MenuPopupId, ImGuiWindowFlags_NoMove)) {
+        if (ImGui::IsWindowAppearing()) {
+            std::string why;
+            m_has_ffmpeg = Mcp::find_ffmpeg(why).has_value();
+        }
         using Mode    = PathPreviewPlayback::Mode;
         bool changed  = false;
         auto mode_item = [&](const std::string& label, Mode mode) {
@@ -582,7 +587,7 @@ void PathPreviewPlayer::render_menu(float scale)
         }
         if (render_camera_menu())
             changed = true;
-        render_export_menu();
+        render_export_menus(scale);
 
         if (changed)
             save_settings();
@@ -669,7 +674,7 @@ bool PathPreviewPlayer::render_camera_speed_menu(
     return changed;
 }
 
-PathPreviewExportPlan PathPreviewPlayer::export_plan(std::optional<int> seconds) const
+PathPreviewExportPlan PathPreviewPlayer::export_plan(PathPreviewExportFormat format, std::optional<int> seconds) const
 {
     const IMSlider*              layers = m_canvas.get_gcode_viewer().get_layers_slider();
     PathPreviewExportPlan::Input in;
@@ -679,34 +684,47 @@ PathPreviewExportPlan PathPreviewPlayer::export_plan(std::optional<int> seconds)
     in.mode        = m_playback.mode();
     in.speed       = m_playback.speed();
     in.seconds     = seconds;
+    if (format == PathPreviewExportFormat::Gif)
+        in.fps = 10; // the rate recording_encode gives a GIF
     return PathPreviewExportPlan(in);
 }
 
-void PathPreviewPlayer::export_later(std::optional<int> seconds)
+void PathPreviewPlayer::export_later(PathPreviewExportFormat format, std::optional<int> seconds)
 {
     // The canvas window owns the call, so it is dropped if the canvas goes away first.
-    m_canvas.get_wxglcanvas()->CallAfter([this, seconds]() {
+    m_canvas.get_wxglcanvas()->CallAfter([this, format, seconds]() {
         if (m_canvas.get_gcode_viewer().has_data())
-            export_path_preview(m_canvas, *this, export_plan(seconds));
+            export_path_preview(m_canvas, *this, export_plan(format, seconds), format);
     });
 }
 
-void PathPreviewPlayer::render_export_menu()
+void PathPreviewPlayer::render_export_menus(float scale)
 {
     // The export writes through the recorder's files and shows on the canvas a recording would be capturing.
     const bool can_export = m_canvas.get_gcode_viewer().has_data() && !NativeCommands::recording_active();
 
     ImGui::Separator();
     if (begin_menu(_u8L("Export video").c_str(), can_export)) {
-        const PathPreviewExportPlan plan = export_plan(std::nullopt);
+        const PathPreviewExportPlan plan = export_plan(PathPreviewExportFormat::Video, std::nullopt);
         // TRN Toolpath playback export: a video that lasts as long as playback does. %1% is that time, such as 1m2s.
         if (menu_choice(format(_u8L("At playback speed (%1%)"), time_label(plan.seconds())), false, !plan.too_long()))
-            export_later(std::nullopt);
+            export_later(PathPreviewExportFormat::Video, std::nullopt);
         for (int seconds : {15, 30, 60})
-            // TRN Toolpath playback export: the length of the video. %1% is 15 or more.
+            // TRN Toolpath playback export: the length of the video or GIF. %1% is 5 or more.
             if (menu_choice(format(_u8L("%1% seconds"), seconds), false))
-                export_later(seconds);
+                export_later(PathPreviewExportFormat::Video, seconds);
         end_menu();
+    }
+
+    // Only ffmpeg can make the GIF, so without one there is nothing to offer. GIFs of a moving camera grow by about a
+    // megabyte a second, hence the short lengths.
+    if (begin_menu(_u8L("Export GIF").c_str(), can_export && m_has_ffmpeg)) {
+        for (int seconds : {5, 10, 15})
+            if (menu_choice(format(_u8L("%1% seconds"), seconds), false))
+                export_later(PathPreviewExportFormat::Gif, seconds);
+        end_menu();
+    } else if (!m_has_ffmpeg && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        slider_tooltip(_u8L("Exporting a GIF needs ffmpeg installed on this computer"), scale);
     }
 }
 
