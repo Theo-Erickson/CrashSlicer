@@ -34,7 +34,7 @@ FfmpegVersion parse_ffmpeg_version(const std::string& version_output);
 // The encoder names `ffmpeg -encoders` lists.
 std::set<std::string> parse_encoders(const std::string& encoders_output);
 
-// The libx265 (h265) or libx264 (h264) encoder; empty for another codec name.
+// The libx265 (h265), libx264 (h264) or gif encoder; empty for another codec name.
 std::string encoder_for(const std::string& codec);
 // The speed presets libx264 and libx265 share, fastest first; a slower one makes a smaller file of the same
 // quality.
@@ -73,6 +73,12 @@ struct EncodeSpec
 // even dimensions, 4:2:0 in the limited range players expect, and for H.265 the hvc1 tag Apple's players
 // need.
 std::vector<std::string> encode_args(const EncodeSpec& spec);
+
+// The two passes that make a GIF: the first writes the 256 colors that suit the whole recording to `palette`, the
+// second draws the GIF with them, looping forever, 10 frames a second and at most 480 pixels on its longer side. One
+// pass could do both, but would hold every frame in memory.
+std::vector<std::string> gif_palette_args(const std::string& input, const std::string& palette);
+std::vector<std::string> gif_args(const std::string& input, const std::string& palette, const std::string& output);
 
 // An MP4's length in seconds, from its movie header (mvhd), as players show it; empty when the file has
 // none.

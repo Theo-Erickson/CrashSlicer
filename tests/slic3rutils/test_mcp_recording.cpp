@@ -1239,6 +1239,37 @@ TEST_CASE("the ffmpeg command keeps the capture timing and tags H.265 for Apple 
     CHECK(encoder_for("vp9").empty());
 }
 
+TEST_CASE("a GIF is made in two ffmpeg passes that scale and time the frames alike", "[Mcp][Recording]")
+{
+    const std::vector<std::string> palette = gif_palette_args("in.mkv", "colors.palette");
+    const std::vector<std::string> gif     = gif_args("in.mkv", "colors.palette", "out.part");
+    auto after = [](const std::vector<std::string>& args, const std::string& flag) {
+        const auto it = std::find(args.begin(), args.end(), flag);
+        return it == args.end() || it + 1 == args.end() ? std::string() : *(it + 1);
+    };
+    const std::string frames = "fps=10,scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease:flags=lanczos";
+
+    // Read and written as pipe formats: an image file's name is a pattern to ffmpeg, where a % counts frames.
+    CHECK(after(palette, "-vf") == frames + ",palettegen=stats_mode=full");
+    CHECK(after(palette, "-frames:v") == "1");
+    CHECK(after(palette, "-f") == "image2pipe");
+    CHECK(palette.back() == "colors.palette");
+
+    CHECK(after(gif, "-filter_complex") ==
+          "[0:v:0]" + frames + "[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle");
+    CHECK(after(gif, "-f") == "png_pipe"); // the palette's, before its -i
+    CHECK(after(gif, "-c:v") == "gif");
+    CHECK(after(gif, "-loop") == "0");
+    CHECK(*(gif.end() - 2) == "gif");
+    CHECK(gif.back() == "out.part");
+
+    for (const std::vector<std::string>& args : {palette, gif})
+        for (const char* video_only : {"-crf", "-preset", "-profile:v", "-pix_fmt", "-movflags"})
+            CHECK(std::find(args.begin(), args.end(), video_only) == args.end());
+    CHECK(encoder_for("gif") == "gif");
+    CHECK(codec_profiles("gif").empty());
+}
+
 TEST_CASE("the ffmpeg command takes the speed and profile, and main10 encodes 10 bits", "[Mcp][Recording]")
 {
     auto has = [&](const std::vector<std::string>& args, const std::string& flag, const std::string& value) {
@@ -1326,6 +1357,12 @@ TEST_CASE("remembered recording settings come back, and a bad value keeps its de
     CHECK(loaded.speed == defaults.speed);
     // H.265 has no baseline profile: its default instead.
     CHECK(loaded.profile == "main");
+
+    // recording_encode makes GIFs, but a recording is never encoded to one as it ends.
+    config.set("recording", "codec", "gif");
+    CHECK(load_recording_settings(config).codec == defaults.codec);
+    RecordingSettings unchanged = defaults;
+    CHECK_FALSE(apply_recording_overrides(unchanged, json{{"codec", "gif"}}).empty());
 }
 
 TEST_CASE("recording_start's encode arguments override the settings, a preset before the fields", "[Mcp][Recording]")

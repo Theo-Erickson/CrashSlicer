@@ -605,7 +605,7 @@ data folder: its recordings, replay and G-code are in `OUT`.
 **Reads:** `recording()` gives `app_state.recording`, or none. `mkv(path)` reads a Matroska file the way the app
 writes it: its codec id, its video's pixel width and height, its default frame duration, its number of blocks
 (frames) and its duration. `mp4(path)` reads an MP4's first sample entry (`hvc1` for H.265, `avc1` for H.264) and
-its movie header's duration. `fitted(w, h)` is the video size the app makes of a `w` × `h` capture: scaled down so
+its movie header's duration. `gif(path)` reads a GIF's signature and its width and height. `fitted(w, h)` is the video size the app makes of a `w` × `h` capture: scaled down so
 its longer side is at most 1920, then each side rounded down to even (`video_size()`). `capture(target)` is the
 `width` and `height` `window_screenshot {target, include_image: false}` reports. `ffmpeg()` finds ffmpeg as the app
 does: `ORCA_FFMPEG` when set, else `ffmpeg` on `PATH`, else on macOS `/opt/homebrew/bin`, `/usr/local/bin` and
@@ -614,13 +614,13 @@ does: `ORCA_FFMPEG` when set, else `ffmpeg` on `PATH`, else on macOS `/opt/homeb
 one unnamed plate, current, and records into the test's output folder `OUT`.
 
 **Without ffmpeg.** What `ffmpeg()` finds decides each encode. A direct `recording_encode` with the encoder runs its
-checks; with ffmpeg but not the encoder it must be refused, saying ffmpeg has no `libx265` (or `libx264`) encoder;
+checks; with ffmpeg but not the encoder it must be refused, saying ffmpeg has no `libx265` (or `libx264`, or `gif`) encoder;
 with no ffmpeg it must be refused with the reason the app gives: ffmpeg was not found, or, with `ORCA_FFMPEG` set to
 something that is not a file, that `ORCA_FFMPEG` names it. An encode asked for at the start is refused at the start
 only when ffmpeg is missing; with ffmpeg but not the encoder, the start and stop succeed and the encode job ends
 with the encoder's error. A refusal or an error is checked like any other result, and the file checks the encode
 would have had are printed as `SKIP <check>: <why>`, never passed silently. The test's last line names what it could
-encode: `encodes checked: h265 yes, h264 no (ffmpeg has no libx264)`. The test's checks gain `skip(name, why)` for
+encode: `encodes checked: h265 yes, h264 no (ffmpeg has no libx264), gif yes`. The test's checks gain `skip(name, why)` for
 this, in a subclass of `Checks` the test holds; see **To settle**.
 
 **Scenario: a recording while the GUI is driven**
@@ -639,6 +639,9 @@ this, in a subclass of `Checks` the test holds; see **To settle**.
 | 8 | `plate_slice`, then `project_export {path: OUT/session.gcode, overwrite: true}` | plate 0's outcome `ok`; the G-code's config block holds `; layer_height = 0.16` and `; initial_layer_print_height = 0.2`, and its first two distinct `;Z:` values are 0.2 and 0.36: the value set shaped the layers printed, and the keys typed did not |
 | 9 | `recording_stop {silent: true}` | reply `ended` `stopped`, `path` `OUT/session.mkv`, `frames` and `written` at least 5, `failed` 0, `seconds` above 1, `capture_ms` above 0, `width` and `height` `MAIN`, `size_bytes` the file's size; `recording()` none. `mkv()`: codec `V_MJPEG`, `MAIN`, default frame duration 100 ms, `written` blocks or one more (the last frame held to the end), duration within 0.1 s of `seconds` |
 | 10 | `recording_encode {save_path: OUT/session.mp4, overwrite: true, keep_raw_video_file: true}` | with libx265: reply `path` `OUT/session.mp4`, `source` `OUT/session.mkv`, `codec` `h265`, `encoder` `libx265`, `raw_video_file_deleted` false, `size_bytes` the file's size; `mp4()`: `hvc1`, duration within 0.3 s of step 9's `seconds`; `OUT/session.mkv` is still there. Without: refused as above; no `OUT/session.mp4`, and `OUT/session.mkv` is still there |
+| 11 | `recording_encode {save_path: OUT/session.gif, overwrite: true, codec: "gif", crf: 20}` | refused, saying `crf does not apply to a gif`, with or without ffmpeg; no `OUT/session.gif`; `OUT/session.mkv` is still there |
+| 12 | `recording_encode {save_path: OUT/session.gif, overwrite: true, codec: "gif", keep_raw_video_file: true}` | with the gif encoder: reply `path` `OUT/session.gif`, `codec` and `encoder` `gif`, `raw_video_file_deleted` false, no `seconds`, `size_bytes` the file's size; `gif()`: signature `GIF89a`, longer side 480; `OUT/session.mkv` is still there. Without: refused as above; no `OUT/session.gif` |
+| 13 | step 12 without `keep_raw_video_file` | with the gif encoder: as step 12, but `raw_video_file_deleted` true and `OUT/session.mkv` is gone. Without: refused, and it is still there |
 
 **Scenario: a recording a replay starts**
 
@@ -721,6 +724,8 @@ The default limit of an hour is step 1 of the first scenario (`max_seconds` 3600
   output folder, and the Stop Recording action, which no test runs as an action.
 - What `speed`, `profile` and `crf` do to the MP4: the ffmpeg command lines are unit-tested ("the ffmpeg command takes
   the speed and profile, and main10 encodes 10 bits").
+- The GIF's colors, timing and looping: its command lines are unit-tested ("a GIF is made in two ffmpeg passes that
+  scale and time the frames alike").
 - `job_cancel` of an encode, a write error and the size limit: the sink's unit tests cover write errors.
 - A recording ending when a script ends or the server is turned off: only a replay's end is tested.
 

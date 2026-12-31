@@ -1141,27 +1141,33 @@ void register_recording_tools(CommandCatalog& catalog)
 
     NativeCommand encode = record_tool(
         "recording_encode", L("Encode a recording"),
-        "Encode a recording into an H.265 (or H.264) MP4 with the system ffmpeg (ORCA_FFMPEG, else ffmpeg on PATH; it "
-        "needs libx265 or libx264), keeping its timing. Takes this session's last finished recording unless path names "
+        "Encode a recording into an H.265 (or H.264) MP4, or a GIF, with the system ffmpeg (ORCA_FFMPEG, else ffmpeg on "
+        "PATH; it needs libx265, libx264 or gif), keeping its timing. A GIF has 10 frames a second and is at most 480 pixels "
+        "on its longer side; it grows fast, so it suits a few seconds. Takes this session's last finished recording unless path names "
         "one, and writes beside it unless `save_path` says where. A long encode returns a job: `app_wait` waits for it, or `job_cancel {job}` "
-        "stops it. Once the MP4 is written, it deletes the .mkv if this session recorded it, unless `keep_raw_video_file`; "
+        "stops it. Once the MP4 or GIF is written, it deletes the .mkv if this session recorded it, unless `keep_raw_video_file`; "
         "any other .mkv is kept. `raw_video_file_deleted` in the reply says which.",
         object_schema({{"path", prop("string", "Absolute .mkv of a finished recording; default this session's last.")},
-                       {"save_path", prop("string", "Absolute .mp4 path; default the recording's, with .mp4.")},
+                       {"save_path", prop("string", "Absolute .mp4 or .gif path; default the recording's, with .mp4 or .gif.")},
                        {"overwrite", prop("boolean", "Replace an existing `save_path`.")},
-                       {"codec", enum_prop({"h265", "h264"}, "Default h265.")},
+                       {"codec", enum_prop({"h265", "h264", "gif"}, "Default h265. gif takes no crf, speed or profile.")},
                        {"crf", int_prop(0, 51, "Constant rate factor, lower is better and larger (default 28 for h265, 23 for h264).")},
                        {"speed", enum_prop(encoder_speeds(), "The encoder's preset: slower makes a smaller file of the same quality (default medium).")},
                        {"profile", enum_prop({"high", "main", "baseline", "main10"},
                                              "h264: high, main or baseline; h265: main, or main10 for 10 bits per sample. Default the "
                                              "encoder's (high, main).")},
-                       {"keep_raw_video_file", prop("boolean", "Keep the .mkv beside the MP4 (default false: a recording this "
-                                                               "session made is deleted once the MP4 is written).")}}),
+                       {"keep_raw_video_file", prop("boolean", "Keep the .mkv beside the MP4 or GIF (default false: a recording this "
+                                                               "session made is deleted once that is written).")}}),
         [](const json& args, ToolContext& ctx) {
             AutomationRuntime& runtime = ctx.runtime();
             const std::shared_ptr<RecordingFiles>& files = runtime.recorder().files();
             std::string                            err;
-            fs::path                               source;
+            const std::string                      codec = arg_string(args, "codec", "h265");
+            const bool                             gif   = codec == "gif";
+            for (const char* name : {"crf", "speed", "profile"})
+                if (gif && args.contains(name))
+                    throw ToolFailure(std::string(name) + " does not apply to a gif");
+            fs::path source;
             if (args.contains("path")) {
                 auto p = resolve_input_path(arg_string(args, "path"), err);
                 if (!p)
@@ -1186,19 +1192,18 @@ void register_recording_tools(CommandCatalog& catalog)
                 dest = *p;
             } else {
                 dest = source;
-                dest.replace_extension(".mp4");
+                dest.replace_extension(gif ? ".gif" : ".mp4");
                 if (boost::system::error_code ec; fs::exists(dest, ec) && !overwrite)
                     throw ToolFailure(path_to_utf8(dest) + " exists; set overwrite or give save_path");
             }
             if (RecordingFiles::same_file(source, dest))
                 throw ToolFailure("save_path is the recording itself");
-            // The .mkv goes once the MP4 is written unless it is to be kept, and only a recording this session made:
+            // The .mkv goes once the MP4 or GIF is written unless it is to be kept, and only a recording this session made:
             // any other .mkv is the person's own file, so it stays.
             const bool keep_asked = arg_bool(args, "keep_raw_video_file", false);
             const bool ours       = files->is_finished(source);
             const bool remove     = !keep_asked && ours;
 
-            const std::string codec   = arg_string(args, "codec", "h265");
             const std::string encoder = encoder_for(codec);
             const int         crf     = arg_int(args, "crf", codec == "h265" ? 28 : 23);
             const std::string profile = arg_string(args, "profile", "");
@@ -1219,6 +1224,7 @@ void register_recording_tools(CommandCatalog& catalog)
             const fs::path    part  = dest.parent_path() / (dest.filename().native() + path_from_utf8(tag + ".part").native());
             const fs::path    log   = dest.parent_path() / (dest.filename().native() + path_from_utf8(tag + ".log").native());
             const fs::path    probe = dest.parent_path() / (dest.filename().native() + path_from_utf8(tag + ".probe").native());
+            const fs::path    palette = dest.parent_path() / (dest.filename().native() + path_from_utf8(tag + ".palette").native());
             struct Cleanup
             {
                 RecordingFiles&       files;
@@ -1232,7 +1238,7 @@ void register_recording_tools(CommandCatalog& catalog)
                     if (release)
                         files.release(owner);
                 }
-            } cleanup{*files, owner, {part, log, probe}};
+            } cleanup{*files, owner, {part, log, probe, palette}};
             const auto cancelled = [&ctx] { return ctx.cancelled(); };
 
             // What this ffmpeg is: the options that keep the timing depend on its version, and the encoder
@@ -1251,23 +1257,31 @@ void register_recording_tools(CommandCatalog& catalog)
                                   " encoder. Install an ffmpeg built with it (Homebrew, winget Gyan.FFmpeg, Debian/Ubuntu ffmpeg) or "
                                   "point ORCA_FFMPEG at one");
 
-            EncodeSpec spec;
-            spec.input  = path_to_utf8(source);
-            spec.output = path_to_utf8(part);
-            spec.codec   = codec;
-            spec.crf     = crf;
-            spec.speed   = arg_string(args, "speed", "medium");
-            spec.profile = profile;
             ProcessOutcome run;
-            // A build whose version is unknown may refuse the current spelling of the timing options: the next.
-            const std::vector<EncodeTiming> timings = timing_candidates(version);
-            for (std::size_t i = 0; i < timings.size(); ++i) {
-                spec.timing = timings[i];
-                run         = run_process(*ffmpeg, encode_args(spec), {}, log, cancelled, std::chrono::hours(4));
-                const bool refused = run.started && run.gone && !run.cancelled && !run.timed_out && run.exit_code != 0 &&
-                                     refused_timing_option(file_tail(log, 6));
-                if (!refused || i + 1 == timings.size())
-                    break;
+            if (gif) {
+                run = run_process(*ffmpeg, gif_palette_args(path_to_utf8(source), path_to_utf8(palette)), {}, log, cancelled,
+                                  std::chrono::hours(4));
+                if (run.started && run.gone && !run.cancelled && !run.timed_out && run.exit_code == 0)
+                    run = run_process(*ffmpeg, gif_args(path_to_utf8(source), path_to_utf8(palette), path_to_utf8(part)), {}, log,
+                                      cancelled, std::chrono::hours(4));
+            } else {
+                EncodeSpec spec;
+                spec.input   = path_to_utf8(source);
+                spec.output  = path_to_utf8(part);
+                spec.codec   = codec;
+                spec.crf     = crf;
+                spec.speed   = arg_string(args, "speed", "medium");
+                spec.profile = profile;
+                // A build whose version is unknown may refuse the current spelling of the timing options: the next.
+                const std::vector<EncodeTiming> timings = timing_candidates(version);
+                for (std::size_t i = 0; i < timings.size(); ++i) {
+                    spec.timing = timings[i];
+                    run         = run_process(*ffmpeg, encode_args(spec), {}, log, cancelled, std::chrono::hours(4));
+                    const bool refused = run.started && run.gone && !run.cancelled && !run.timed_out && run.exit_code != 0 &&
+                                         refused_timing_option(file_tail(log, 6));
+                    if (!refused || i + 1 == timings.size())
+                        break;
+                }
             }
             if (!run.gone) {
                 // It may still read the source and write its files: they are left for it, and the source and
@@ -1286,7 +1300,8 @@ void register_recording_tools(CommandCatalog& catalog)
                 throw ToolFailure(run.timed_out ? "ffmpeg did not finish within 4 hours" :
                                                   "ffmpeg failed" + (tail.empty() ? std::string() : ":\n" + tail));
             }
-            const double seconds = mp4_duration(part).value_or(0.);
+            // A GIF's header does not say how long it lasts.
+            const std::optional<double> seconds = gif ? std::nullopt : std::optional<double>(mp4_duration(part).value_or(0.));
 
             boost::system::error_code ec;
             if (!overwrite && fs::exists(dest, ec))
@@ -1301,8 +1316,9 @@ void register_recording_tools(CommandCatalog& catalog)
                                 {"source", path_to_utf8(source)},
                                 {"codec", codec},
                                 {"encoder", encoder},
-                                {"seconds", std::round(seconds * 10.) / 10.},
                                 {"size_bytes", ec ? 0 : size}};
+            if (seconds)
+                out["seconds"] = std::round(*seconds * 10.) / 10.;
             out["raw_video_file_deleted"] = remove && !fs::exists(source, ec);
             if (!keep_asked && !ours)
                 out["note"] = "The .mkv was kept: an encode deletes only a recording this session made";

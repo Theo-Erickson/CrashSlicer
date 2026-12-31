@@ -397,7 +397,8 @@ A recording has to stay light, since it runs while the app works. The UI thread 
 inside modal loops too and backs off when capturing is slow; `RecordingSink`, which uses no wx, writes the frames as
 JPEG into a Matroska file, which keeps their real times and plays as it is, and drops a frame rather than wait for
 the disk. `recording_encode` runs the system `ffmpeg`, never a program a call names, at constant quality, which suits
-a mostly still screen. Captions name the calls that act, with secrets masked. While any recording runs the tab bar
+a mostly still screen. A GIF is made in two passes, the first of which picks its colors, so that a long recording is
+not held in memory. Captions name the calls that act, with secrets masked. While any recording runs the tab bar
 shows a REC pill, so a person always knows the app is being recorded.
 
 ## Replays and the journal

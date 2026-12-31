@@ -8482,7 +8482,7 @@
   },
   {
    "completion": "immediate",
-   "description": "Encode a recording into an H.265 (or H.264) MP4 with the system ffmpeg (ORCA_FFMPEG, else ffmpeg on PATH; it needs libx265 or libx264), keeping its timing. Takes this session's last finished recording unless path names one, and writes beside it unless `save_path` says where. A long encode returns a job: `app_wait` waits for it, or `job_cancel {job}` stops it. Once the MP4 is written, it deletes the .mkv if this session recorded it, unless `keep_raw_video_file`; any other .mkv is kept. `raw_video_file_deleted` in the reply says which.",
+   "description": "Encode a recording into an H.265 (or H.264) MP4, or a GIF, with the system ffmpeg (ORCA_FFMPEG, else ffmpeg on PATH; it needs libx265, libx264 or gif), keeping its timing. A GIF has 10 frames a second and is at most 480 pixels on its longer side; it grows fast, so it suits a few seconds. Takes this session's last finished recording unless path names one, and writes beside it unless `save_path` says where. A long encode returns a job: `app_wait` waits for it, or `job_cancel {job}` stops it. Once the MP4 or GIF is written, it deletes the .mkv if this session recorded it, unless `keep_raw_video_file`; any other .mkv is kept. `raw_video_file_deleted` in the reply says which.",
    "destructive": false,
    "group": "Recordings, replays and scripts",
    "guard": "inspect",
@@ -8492,10 +8492,11 @@
     "additionalProperties": false,
     "properties": {
      "codec": {
-      "description": "Default h265.",
+      "description": "Default h265. gif takes no crf, speed or profile.",
       "enum": [
        "h265",
-       "h264"
+       "h264",
+       "gif"
       ],
       "type": "string"
      },
@@ -8506,7 +8507,7 @@
       "type": "integer"
      },
      "keep_raw_video_file": {
-      "description": "Keep the .mkv beside the MP4 (default false: a recording this session made is deleted once the MP4 is written).",
+      "description": "Keep the .mkv beside the MP4 or GIF (default false: a recording this session made is deleted once that is written).",
       "type": "boolean"
      },
      "overwrite": {
@@ -8528,7 +8529,7 @@
       "type": "string"
      },
      "save_path": {
-      "description": "Absolute .mp4 path; default the recording's, with .mp4.",
+      "description": "Absolute .mp4 or .gif path; default the recording's, with .mp4 or .gif.",
       "type": "string"
      },
      "speed": {

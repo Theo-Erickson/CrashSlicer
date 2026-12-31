@@ -356,7 +356,7 @@ whose plugin has unloaded, or loaded again since, is refused.
 | `script_toggle_panel` | Show or hide the Run Script panel; a menu item, not listed |  |
 | `recording_start` | Record a video of the main window or the 3D view | `target`: main, canvas; `captions`, `pointer`; `max_seconds`, `fps`, `max_dim`; `encode` and the encoder's options; `save_path`, `overwrite` |
 | `recording_stop` | Stop the recording; with `silent: true`, wait for its file and report it | `silent` |
-| `recording_encode` | Encode a recording into an H.265 or H.264 MP4 with the system ffmpeg | `path`, `save_path`, `overwrite`; `codec`, `crf`, `speed`, `profile`; `keep_raw_video_file` |
+| `recording_encode` | Encode a recording into an H.265 or H.264 MP4, or a GIF, with the system ffmpeg | `path`, `save_path`, `overwrite`; `codec`, `crf`, `speed`, `profile`; `keep_raw_video_file` |
 
 ### Driving the GUI
 

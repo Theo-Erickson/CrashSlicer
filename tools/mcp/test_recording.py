@@ -127,6 +127,13 @@ def mp4(path):
     return found
 
 
+def gif(path):
+    """A GIF's signature and its (width, height)."""
+    with open(path, "rb") as f:
+        head = f.read(10)
+    return head[:6].decode("ascii", "replace"), struct.unpack("<HH", head[6:10])
+
+
 def fitted(w, h):
     """The video size the app makes of a w x h capture: scaled down so its longer side is at most 1920, then each
     side rounded down to even (video_size())."""
@@ -329,6 +336,38 @@ class RecordingTest:
             self.encoded["h265"] = f"no ({why})"
         self.t.check(f"{s} 10: the .mkv is still there", os.path.exists(session), session)
 
+        gif_path = self.out("session.gif")
+        self.t.refused(f"{s} 11: a gif takes no crf",
+                       lambda: self.c.call("recording_encode", save_path=gif_path, overwrite=True, codec="gif", crf=20),
+                       words="crf does not apply to a gif")
+        self.t.check(f"{s} 11: no GIF", not os.path.exists(gif_path), gif_path)
+        self.t.check(f"{s} 11: the .mkv is still there", os.path.exists(session), session)
+
+        why = self.can_encode("gif")
+        for step, keep in ((12, True), (13, False)):
+            call = lambda: self.c.call("recording_encode", save_path=gif_path, overwrite=True, codec="gif",
+                                       keep_raw_video_file=keep)
+            if why is None:
+                reply = self.c.await_job(call(), timeout=300)
+                self.same_path(f"{s} {step}: the GIF's path", reply.get("path"), gif_path)
+                self.t.equal(f"{s} {step}: the encode",
+                             {k: reply.get(k) for k in ("codec", "encoder", "raw_video_file_deleted", "seconds")},
+                             {"codec": "gif", "encoder": "gif", "raw_video_file_deleted": not keep, "seconds": None})
+                self.t.equal(f"{s} {step}: the reply's size is the file's", reply.get("size_bytes"),
+                             os.path.getsize(gif_path))
+                signature, size = gif(gif_path)
+                self.t.equal(f"{s} {step}: the GIF's signature", signature, "GIF89a")
+                self.t.equal(f"{s} {step}: the GIF's longer side", max(size), 480)
+                self.t.equal(f"{s} {step}: the .mkv is kept or gone as asked", os.path.exists(session), keep)
+            else:
+                self.encode_refused(f"{s} {step}", "gif", call)
+                self.t.check(f"{s} {step}: no GIF", not os.path.exists(gif_path), gif_path)
+                self.t.check(f"{s} {step}: the .mkv is still there", os.path.exists(session), session)
+                for check in ("the GIF's path", "the encode", "the reply's size is the file's", "the GIF's signature",
+                              "the GIF's longer side"):
+                    self.t.skip(f"{s} {step}: {check}", why)
+        self.encoded["gif"] = "yes" if why is None else f"no ({why})"
+
     def selected(self):
         return (self.c.call("app_state").get("selection") or {}).get("objects", [])
 
@@ -495,7 +534,7 @@ class RecordingTest:
             self.t.scenario(name, scenario)
         code = self.t.exit_code()
         print("encodes checked: " + ", ".join(f"{codec} {self.encoded.get(codec, 'no (not reached)')}"
-                                             for codec in ("h265", "h264")), flush=True)
+                                             for codec in ("h265", "h264", "gif")), flush=True)
         return code
 
 

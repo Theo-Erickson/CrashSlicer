@@ -117,6 +117,8 @@ std::string encoder_for(const std::string& codec)
         return "libx265";
     if (codec == "h264")
         return "libx264";
+    if (codec == "gif")
+        return "gif";
     return {};
 }
 
@@ -179,6 +181,31 @@ std::vector<std::string> encode_args(const EncodeSpec& spec)
         args.insert(args.end(), {"-x265-params", "log-level=error", "-tag:v", "hvc1"});
     args.insert(args.end(), {"-movflags", "+faststart", "-f", "mp4", spec.output});
     return args;
+}
+
+namespace {
+
+// The same in both passes, so the colors are picked from the frames the GIF shows. A GIF counts time in hundredths of
+// a second, so 10 frames a second is exact. A smaller recording is not enlarged.
+constexpr const char* kGifFrames =
+    "fps=10,scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease:flags=lanczos";
+
+} // namespace
+
+std::vector<std::string> gif_palette_args(const std::string& input, const std::string& palette)
+{
+    // Pipe formats: ffmpeg takes an image file's name as a pattern, where a % would count frames.
+    // Whole frames are counted: counting only what changes gives a turning view's background nearly all the colors,
+    // and the print few.
+    return {"-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-an", "-vf",
+            std::string(kGifFrames) + ",palettegen=stats_mode=full", "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", palette};
+}
+
+std::vector<std::string> gif_args(const std::string& input, const std::string& palette, const std::string& output)
+{
+    return {"-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", input, "-f", "png_pipe", "-i", palette, "-filter_complex",
+            std::string("[0:v:0]") + kGifFrames + "[v];[v][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
+            "-an", "-c:v", "gif", "-loop", "0", "-f", "gif", output};
 }
 
 namespace {

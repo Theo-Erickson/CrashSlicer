@@ -91,7 +91,8 @@ RecordingSettings load_recording_settings(const AppConfig& config)
     s.pointer  = config.get(kSection, "pointer") == "true";
     s.encode   = config.get(kSection, "encode") == "true";
     s.keep_raw_video_file = config.get(kSection, "keep_raw_video_file") == "true";
-    if (const std::string codec = config.get(kSection, "codec"); !encoder_for(codec).empty())
+    // Those with profiles are the video codecs: a recording is never encoded to a GIF as it ends.
+    if (const std::string codec = config.get(kSection, "codec"); !codec_profiles(codec).empty())
         s.codec = codec;
     if (const std::string speed = config.get(kSection, "speed"); listed(encoder_speeds(), speed))
         s.speed = speed;
